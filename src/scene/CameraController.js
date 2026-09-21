@@ -54,10 +54,12 @@ export class CameraController {
       trumpet_closeup: { pos: new THREE.Vector3(3.95, 1.48, 1.25), target: new THREE.Vector3(4.40, 1.45, 0.40) },
       trombone: { pos: new THREE.Vector3(4.20, 1.55, 2.25), target: new THREE.Vector3(4.55, 1.40, 1.05) },
       trombone_closeup: { pos: new THREE.Vector3(4.10, 1.50, 1.85), target: new THREE.Vector3(4.50, 1.40, 0.95) },
+      tuba: { pos: new THREE.Vector3(4.30, 1.45, 2.80), target: new THREE.Vector3(4.55, 1.15, 0.45) },
+      tuba_closeup: { pos: new THREE.Vector3(4.25, 1.45, 1.35), target: new THREE.Vector3(4.55, 1.30, 0.45) },
       frenchHorn: { pos: new THREE.Vector3(4.35, 1.51, 2.45), target: new THREE.Vector3(4.16, 1.29, 1.22) },
       frenchHorn_closeup: { pos: new THREE.Vector3(4.30, 1.45, 2.05), target: new THREE.Vector3(4.16, 1.29, 1.22) },
-      sax: { pos: new THREE.Vector3(3.90, 1.41, 3.13), target: new THREE.Vector3(3.48, 1.23, 1.81) },
-      sax_closeup: { pos: new THREE.Vector3(3.75, 1.35, 2.60), target: new THREE.Vector3(3.48, 1.23, 1.81) },
+      sax: { pos: new THREE.Vector3(3.00, 1.40, 2.94), target: new THREE.Vector3(3.34, 1.20, 1.85) },
+      sax_closeup: { pos: new THREE.Vector3(3.10, 1.33, 2.64), target: new THREE.Vector3(3.35, 1.19, 1.84) },
       clarinet: { pos: new THREE.Vector3(3.55, 1.47, 3.19), target: new THREE.Vector3(2.35, 1.30, 2.20) },
       clarinet_closeup: { pos: new THREE.Vector3(3.18, 1.41, 2.85), target: new THREE.Vector3(2.38, 1.31, 2.22) },
       violin: { pos: new THREE.Vector3(-4.12, 1.45, 0.05), target: new THREE.Vector3(-4.15, 1.38, -1.80) },
@@ -457,6 +459,20 @@ export class CameraController {
       this.presets[`${name}_closeup`] = {
         pos: localToWorld(0.04, 0.06, 0.55),
         target: localToWorld(0.06, -0.02, 0.0)
+      };
+      return;
+    }
+
+    if (name.startsWith('tuba')) {
+      // Complete concert framing: entire body, monumental upright bell, valves & floor stand
+      this.presets[name] = {
+        pos: localToWorld(0.0, 0.05, 2.75),
+        target: localToWorld(0.0, -0.15, 0.0)
+      };
+      // Intimate close-up: 4 front-action valves, leadpipe, deep cup mouthpiece
+      this.presets[`${name}_closeup`] = {
+        pos: localToWorld(-0.10, 0.12, 0.95),
+        target: localToWorld(-0.02, 0.04, 0.08)
       };
       return;
     }

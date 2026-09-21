@@ -75,12 +75,15 @@ export class DemoSongs {
       { id: 'zarathustra_timpani', name: '🪘 Strauss - Also sprach Zarathustra (Timpani Solo Fanfare)', genre: 'Sinfónico / Clásica', bpm: 96 },
       { id: 'baroque_recorder', name: '🪈 Vivaldi - Baroque Concerto & Celtic Dance (Flauta Dulce)', genre: 'Barroco / Celta', bpm: 124 },
       { id: 'tchaikovsky_1812_bells', name: '🔔 Tchaikovsky - 1812 Overture & Symphonic Chimes (Campanas Tubulares)', genre: 'Sinfónico / Clásica', bpm: 112 },
-      { id: 'jazz_trombone_jam', name: '🎺 Duke & Basie - Big Band Swing Jam (Trombón de Varas)', genre: 'Big Band / Jazz', bpm: 126 }
+      { id: 'jazz_trombone_jam', name: '🎺 Duke & Basie - Big Band Swing Jam (Trombón de Varas)', genre: 'Big Band / Jazz', bpm: 126 },
+      { id: 'holst_jupiter_tuba', name: '🎺 Holst & Sousa - March & Symphonic Tuba Solo (Tuba de Concierto)', genre: 'Sinfónico / Marcha', bpm: 120 }
     ];
   }
 
   static getSongData(songId) {
     switch (songId) {
+      case 'holst_jupiter_tuba':
+        return this.createSymphonicTubaMarch();
       case 'jazz_trombone_jam':
         return this.createJazzTromboneJam();
       case 'tchaikovsky_1812_bells':
@@ -1859,6 +1862,194 @@ export class DemoSongs {
     addNote(drums, tEnd, 4.0 * beat, 49, 1.0);
 
     return this._formatMidiStructure('🎺 Duke & Basie - Big Band Swing Jam (Trombón de Varas)', bpm, totalDuration, tracks);
+  }
+
+  /**
+   * 17. HOLST & SOUSA - SYMPHONIC TUBA MARCH (TUBA DE CONCIERTO)
+   * Grand orchestral concert march highlighting the full dynamic range,
+   * 4-valve agility, and deep bass authority of the Concert Grand Tuba.
+   */
+  static createSymphonicTubaMarch() {
+    const bpm = 120;
+    const beat = 60 / bpm;
+    const bar = 4 * beat;
+    const totalBars = 16;
+    const totalDuration = totalBars * bar;
+
+    const tracks = [
+      { name: 'Tuba de Concierto Monumental', instrument: 'tuba', channel: 1, programNumber: 58, notes: [] },
+      { name: 'Trompeta Solista', instrument: 'trumpet', channel: 3, programNumber: 56, notes: [] },
+      { name: 'Trombón Tenor', instrument: 'trombone', channel: 4, programNumber: 57, notes: [] },
+      { name: 'Corno Francés Sinfónico', instrument: 'frenchHorn', channel: 2, programNumber: 60, notes: [] },
+      { name: 'Timbales Sinfónicos', instrument: 'timpani', channel: 5, programNumber: 47, notes: [] },
+      { name: 'Batería y Percusión de Marcha', instrument: 'drums', channel: 9, notes: [] }
+    ];
+
+    const [tuba, trumpet, trombone, frenchHorn, timpani, drums] = tracks.map(t => t.notes);
+
+    const addNote = (track, time, duration, midi, velocity = 0.85) => {
+      track.push({ time, duration, midi, name: midiToNote(midi), velocity });
+    };
+
+    // Percussion march cadence for 16 bars
+    for (let b = 0; b < totalBars; b++) {
+      const bStart = b * bar;
+      // Concert Bass Drum on 1 and 3
+      addNote(drums, bStart, 0.25, 36, 0.95);
+      addNote(drums, bStart + 2 * beat, 0.25, 36, 0.95);
+
+      // Snare drum march rolls and accents on 2 and 4
+      addNote(drums, bStart + 1 * beat, 0.15, 38, 0.92);
+      addNote(drums, bStart + 1.5 * beat, 0.12, 38, 0.80);
+      addNote(drums, bStart + 1.75 * beat, 0.10, 38, 0.82);
+      addNote(drums, bStart + 3 * beat, 0.15, 38, 0.92);
+
+      // Hi-Hat / Cymbal pulse
+      for (let s = 0; s < 4; s++) {
+        addNote(drums, bStart + s * beat, 0.2, 42, 0.70);
+      }
+
+      // Timpani tonic/dominant pulse on bars
+      if (b % 2 === 0) {
+        addNote(timpani, bStart, 0.8 * beat, 46, 0.92); // Bb1
+      } else {
+        addNote(timpani, bStart, 0.8 * beat, 41, 0.88); // F1
+      }
+    }
+
+    // SECTION 1 (Bars 0 - 3): TUBA SOLO THEME & OOM-PAH BRASS
+    // Tuba plays iconic bouncing symphonic march theme in Bb major
+    const marchPattern = [
+      // Bar 0
+      { t: 0, dur: 0.7, midi: 46, vel: 0.95 },      // Bb1
+      { t: 1, dur: 0.4, midi: 50, vel: 0.88 },      // D2
+      { t: 2, dur: 0.7, midi: 53, vel: 0.95 },      // F2
+      { t: 3, dur: 0.4, midi: 58, vel: 0.90 },      // Bb2
+      // Bar 1
+      { t: 4, dur: 0.6, midi: 57, vel: 0.90 },      // A2
+      { t: 4.75, dur: 0.4, midi: 55, vel: 0.85 },   // G2
+      { t: 5.5, dur: 0.8, midi: 53, vel: 0.92 },    // F2
+      { t: 6.5, dur: 0.4, midi: 50, vel: 0.85 },    // D2
+      { t: 7, dur: 0.8, midi: 46, vel: 0.95 },      // Bb1
+      // Bar 2: Low fourth-valve test
+      { t: 8, dur: 0.7, midi: 41, vel: 0.98 },      // F1
+      { t: 9, dur: 0.4, midi: 45, vel: 0.88 },      // A1
+      { t: 10, dur: 0.7, midi: 48, vel: 0.95 },     // C2
+      { t: 11, dur: 0.4, midi: 53, vel: 0.90 },     // F2
+      // Bar 3: Cadence
+      { t: 12, dur: 0.5, midi: 50, vel: 0.90 },     // D2
+      { t: 12.75, dur: 0.4, midi: 48, vel: 0.88 },  // C2
+      { t: 13.5, dur: 0.8, midi: 46, vel: 1.0 },    // Bb1
+      { t: 15, dur: 0.3, midi: 41, vel: 0.85 }      // F1
+    ];
+
+    marchPattern.forEach(p => {
+      addNote(tuba, p.t * beat, p.dur * beat, p.midi, p.vel);
+    });
+
+    // Oom-pah brass accompaniment on beats 2 & 4
+    for (let b = 0; b < 4; b++) {
+      const bStart = b * bar;
+      [1, 3].forEach(st => {
+        addNote(frenchHorn, bStart + st * beat, 0.4 * beat, 58, 0.85); // Bb2
+        addNote(trombone, bStart + st * beat, 0.4 * beat, 62, 0.85);   // D3
+      });
+    }
+
+    // SECTION 2 (Bars 4 - 7): FANFARE CALL & TUBA RUNS
+    for (let b = 4; b < 8; b++) {
+      const bStart = b * bar;
+      // Trumpet & Horn royal fanfare
+      addNote(trumpet, bStart, 0.8 * beat, 70, 0.95);       // Bb3
+      addNote(trumpet, bStart + 1 * beat, 0.4 * beat, 74, 0.95); // D4
+      addNote(trumpet, bStart + 1.5 * beat, 0.4 * beat, 77, 0.98); // F4
+      addNote(trumpet, bStart + 2 * beat, 1.6 * beat, 82, 1.0);  // Bb4
+
+      addNote(frenchHorn, bStart, 1.8 * beat, 65, 0.90);
+      addNote(trombone, bStart + 2 * beat, 1.6 * beat, 65, 0.92);
+
+      // Tuba deep energetic walking arpeggios
+      addNote(tuba, bStart + 0 * beat, 0.45 * beat, 46, 0.95);
+      addNote(tuba, bStart + 0.5 * beat, 0.45 * beat, 50, 0.88);
+      addNote(tuba, bStart + 1.0 * beat, 0.45 * beat, 53, 0.92);
+      addNote(tuba, bStart + 1.5 * beat, 0.45 * beat, 58, 0.95);
+      addNote(tuba, bStart + 2.0 * beat, 0.45 * beat, 53, 0.90);
+      addNote(tuba, bStart + 2.5 * beat, 0.45 * beat, 50, 0.88);
+      addNote(tuba, bStart + 3.0 * beat, 0.45 * beat, 46, 0.95);
+      addNote(tuba, bStart + 3.5 * beat, 0.45 * beat, 41, 0.92);
+    }
+
+    // SECTION 3 (Bars 8 - 11): TUBA VIRTUOSIC SOLO MOTIF
+    const soloTubaNotes = [
+      // Bar 8
+      { t: 32.0, dur: 0.4, midi: 46 }, // Bb1
+      { t: 32.5, dur: 0.4, midi: 48 }, // C2
+      { t: 33.0, dur: 0.4, midi: 50 }, // D2
+      { t: 33.5, dur: 0.4, midi: 51 }, // Eb2
+      { t: 34.0, dur: 0.8, midi: 53 }, // F2
+      { t: 35.0, dur: 0.8, midi: 58 }, // Bb2
+      // Bar 9: Chromatic run showing fast valve articulation
+      { t: 36.0, dur: 0.35, midi: 57 }, // A2
+      { t: 36.5, dur: 0.35, midi: 56 }, // Ab2
+      { t: 37.0, dur: 0.35, midi: 55 }, // G2
+      { t: 37.5, dur: 0.35, midi: 53 }, // F2
+      { t: 38.0, dur: 0.8, midi: 50 },  // D2
+      { t: 39.0, dur: 0.8, midi: 41 },  // F1 (Sub-bass pedal)
+      // Bar 10: Deep resonance
+      { t: 40.0, dur: 0.7, midi: 34 },  // Bb0! Deep sub-harmonic
+      { t: 41.0, dur: 0.5, midi: 41 },  // F1
+      { t: 42.0, dur: 0.7, midi: 46 },  // Bb1
+      { t: 43.0, dur: 0.5, midi: 53 },  // F2
+      // Bar 11: Ascending pickup
+      { t: 44.0, dur: 0.4, midi: 50 },
+      { t: 44.5, dur: 0.4, midi: 53 },
+      { t: 45.0, dur: 0.4, midi: 55 },
+      { t: 45.5, dur: 0.4, midi: 57 },
+      { t: 46.0, dur: 1.5, midi: 58 }   // Bb2 hold
+    ];
+
+    soloTubaNotes.forEach(n => {
+      addNote(tuba, n.t * beat, n.dur * beat, n.midi, 0.98);
+    });
+
+    // SECTION 4 (Bars 12 - 15): GRAND TUTTI CRESCENDO & CLIMAX
+    for (let b = 12; b < 15; b++) {
+      const bStart = b * bar;
+      // Tutti Stabs on 1 and 3
+      [bStart, bStart + 2 * beat].forEach(t => {
+        addNote(tuba, t, 0.6 * beat, 46, 1.0);
+        addNote(trombone, t, 0.6 * beat, 58, 0.98);
+        addNote(trumpet, t, 0.6 * beat, 70, 1.0);
+        addNote(frenchHorn, t, 0.6 * beat, 65, 0.95);
+        addNote(drums, t, 0.3 * beat, 49, 1.0); // Crash cymbal
+      });
+
+      // Tuba walking flourish between stabs
+      addNote(tuba, bStart + 1 * beat, 0.4 * beat, 50, 0.90);
+      addNote(tuba, bStart + 1.5 * beat, 0.4 * beat, 53, 0.92);
+      addNote(tuba, bStart + 3 * beat, 0.4 * beat, 41, 0.95);
+      addNote(tuba, bStart + 3.5 * beat, 0.4 * beat, 45, 0.90);
+    }
+
+    // Final Bar 15: Grand Resolution
+    const m15 = 15 * bar;
+    [0, 1, 2].forEach(st => {
+      addNote(tuba, m15 + st * beat, 0.25 * beat, 46, 1.0);
+      addNote(trombone, m15 + st * beat, 0.25 * beat, 58, 1.0);
+      addNote(trumpet, m15 + st * beat, 0.25 * beat, 70, 1.0);
+      addNote(drums, m15 + st * beat, 0.25 * beat, 38, 1.0);
+      addNote(drums, m15 + st * beat, 0.25 * beat, 49, 1.0);
+    });
+
+    const finalHit = m15 + 2.75 * beat;
+    addNote(tuba, finalHit, 4.0 * beat, 34, 1.0);      // Low Bb pedal
+    addNote(trombone, finalHit, 4.0 * beat, 58, 1.0);
+    addNote(frenchHorn, finalHit, 4.0 * beat, 65, 0.95);
+    addNote(trumpet, finalHit, 4.0 * beat, 70, 1.0);
+    addNote(timpani, finalHit, 4.0 * beat, 46, 1.0);
+    addNote(drums, finalHit, 4.0 * beat, 49, 1.0);
+
+    return this._formatMidiStructure('🎺 Holst & Sousa - March & Symphonic Tuba Solo (Tuba de Concierto)', bpm, totalDuration, tracks);
   }
 
   static _formatMidiStructure(name, bpm, duration, tracks) {

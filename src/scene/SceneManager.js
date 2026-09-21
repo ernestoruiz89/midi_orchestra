@@ -176,6 +176,7 @@ export class SceneManager {
       violin: { width: 1.7, depth: 1.1, priority: 62 },
       trumpet: { width: 1.65, depth: 1.05, priority: 54 },
       trombone: { width: 1.7, depth: 1.5, priority: 56 },
+      tuba: { width: 1.8, depth: 1.5, priority: 53 },
       frenchHorn: { width: 1.6, depth: 1.2, priority: 55 },
       sax: { width: 1.55, depth: 1.1, priority: 58 },
       clarinet: { width: 1.4, depth: 1.1, priority: 57 },
@@ -672,7 +673,7 @@ export class SceneManager {
     const banjos = melodicUnits.filter(unit => unit.family === 'banjo');
     const basses = melodicUnits.filter(unit => unit.family === 'bass');
     const guitars = [...electricGuitars, ...acousticGuitars, ...banjos];
-    const winds = melodicUnits.filter(unit => ['trumpet', 'trombone', 'sax', 'flute', 'frenchHorn', 'clarinet', 'harmonica', 'recorder'].includes(unit.family));
+    const winds = melodicUnits.filter(unit => ['trumpet', 'trombone', 'tuba', 'sax', 'flute', 'frenchHorn', 'clarinet', 'harmonica', 'recorder'].includes(unit.family));
     const auxiliaries = melodicUnits.filter(unit =>
       !keyboards.includes(unit) && !strings.includes(unit) &&
       !guitars.includes(unit) && !basses.includes(unit) && !winds.includes(unit)
@@ -1223,6 +1224,7 @@ export class SceneManager {
       doubleBass: 'bass',
       trumpet: 'trumpet',
       trombone: 'trumpet',
+      tuba: 'trumpet',
       frenchHorn: 'trumpet',
       sax: 'trumpet',
       clarinet: 'flute',

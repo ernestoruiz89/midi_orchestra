@@ -27,9 +27,12 @@ export class Trombone3D {
     this.group.rotation.set(0.06, Math.PI * 0.32, 0.06);
 
     this.tromboneBody = null;
+    this.trombonePivot = null;
+    this.bodyGroup = null;
     this.slideAssembly = null;
     this.slideGroup = null;
     this.slideAngle = Math.PI * 0.5; // +90° horizontal plane
+    this.instrumentTiltAngle = 45 * Math.PI / 180; // +45° whole instrument tilt matching media_1789198004096.png
     this.bellMesh = null;
     this.shockwaveRings = [];
     this.airIntake = null;
@@ -115,10 +118,11 @@ export class Trombone3D {
 
   _buildStand() {
     const stand = new THREE.Group();
+    // Stand centered under the middle frame tube support at X = 0.30
     // Base rests on stage floor (world y = 0, group y = -1.40)
-    stand.position.set(0, -1.40, 0);
+    stand.position.set(0.30, -1.40, 0);
 
-    // 1. Heavy cast round chrome base with beveled edge
+    // 1. Heavy cast round chrome base with beveled edge centered with the mast
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.21, 0.032, 28),
       this.chromeMaterial
@@ -138,12 +142,12 @@ export class Trombone3D {
       stand.add(foot);
     }
 
-    // 2. Telescopic central vertical chrome mast
+    // 2. Telescopic central vertical chrome mast rising directly from base center
     const lowerMast = new THREE.Mesh(
       new THREE.CylinderGeometry(0.016, 0.016, 0.70, 16),
       this.chromeMaterial
     );
-    lowerMast.position.set(0.30, 0.38, 0);
+    lowerMast.position.set(0, 0.38, 0);
     stand.add(lowerMast);
 
     // Locking collar
@@ -151,20 +155,20 @@ export class Trombone3D {
       new THREE.CylinderGeometry(0.022, 0.022, 0.040, 16),
       this.rubberMaterial
     );
-    collar.position.set(0.30, 0.73, 0);
+    collar.position.set(0, 0.73, 0);
     stand.add(collar);
 
     const upperMast = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.012, 0.65, 16),
       this.chromeMaterial
     );
-    upperMast.position.set(0.30, 1.05, 0);
+    upperMast.position.set(0, 1.05, 0);
     stand.add(upperMast);
 
     // 3. Padded support cradle resting safely under the middle frame tube at Y = 0.040
     // Group y is -1.40, so Y = 0.040 in group corresponds to Y = 1.44 in stand
     const cradleGroup = new THREE.Group();
-    cradleGroup.position.set(0.30, 1.36, 0);
+    cradleGroup.position.set(0, 1.36, 0);
 
     const supportCone = new THREE.Mesh(
       new THREE.ConeGeometry(0.030, 0.07, 20),
@@ -185,9 +189,6 @@ export class Trombone3D {
   }
 
   _buildTrombone() {
-    const body = new THREE.Group();
-    this.tromboneBody = body;
-
     // Tube radii
     const tr = 0.0075;       // Standard tubing outer radius (15mm OD)
     const trInner = 0.0062;  // Inner slide radius (12.4mm OD)
@@ -199,6 +200,19 @@ export class Trombone3D {
     const yTuningLower = 0.090;  // Tuning Lower Level: Lower tuning slide pipe
     const ySlideUpper = 0.040;   // Slide Upper Level: Leadpipe with mouthpiece
     const ySlideLower = -0.040;  // Slide Lower Level: Lower slide tube
+
+    // Overall instrument tilt pivot centered on middle tube axis (Y = 0.040, Z = 0)
+    // resting safely on stage stand cone cradle at X = 0.30
+    const pivot = new THREE.Group();
+    pivot.position.set(0, ySlideUpper, 0);
+    pivot.rotation.x = this.instrumentTiltAngle;
+    this.trombonePivot = pivot;
+    this.tromboneBody = pivot;
+
+    const body = new THREE.Group();
+    body.position.set(0, -ySlideUpper, 0);
+    this.bodyGroup = body;
+    pivot.add(body);
 
     // Helper: Add straight horizontal tube along X
     const addXTube = (parent, xStart, xEnd, y, radius = tr, material = this.brassMaterial) => {
@@ -480,13 +494,20 @@ export class Trombone3D {
 
     slideAssembly.add(this.slideGroup);
     body.add(slideAssembly);
-    this.group.add(body);
+    this.group.add(pivot);
   }
 
   setSlideAngle(angleInRadians) {
     this.slideAngle = angleInRadians;
     if (this.slideAssembly) {
       this.slideAssembly.rotation.x = angleInRadians;
+    }
+  }
+
+  setInstrumentTilt(angleInRadians) {
+    this.instrumentTiltAngle = angleInRadians;
+    if (this.trombonePivot) {
+      this.trombonePivot.rotation.x = angleInRadians;
     }
   }
 
@@ -500,9 +521,13 @@ export class Trombone3D {
         opacity: 0
       });
       const ring = new THREE.Mesh(ringGeom, ringMat);
-      // Located at the opening of the bell flare at X = -0.380, Y = 0.170, Z = 0
+      // Located at the opening of the bell flare at X = -0.380, Y = 0.170, Z = 0 inside bodyGroup
       ring.position.set(-0.380, 0.170, 0);
-      this.group.add(ring);
+      if (this.bodyGroup) {
+        this.bodyGroup.add(ring);
+      } else {
+        this.group.add(ring);
+      }
       this.shockwaveRings.push(ring);
     }
   }
@@ -538,22 +563,12 @@ export class Trombone3D {
     }
 
     // Bell & Instrument Body Acoustic Recoil Kick
-    if (this.tromboneBody) {
-      gsap.killTweensOf(this.tromboneBody.position);
-      gsap.killTweensOf(this.tromboneBody.rotation);
+    if (this.bodyGroup) {
+      gsap.killTweensOf(this.bodyGroup.position);
 
-      gsap.to(this.tromboneBody.position, {
-        x: 0.024 * vel, // Recoil backwards away from bell flare (-X)
-        y: 0.008 * vel,
+      gsap.to(this.bodyGroup.position, {
+        x: 0.024 * vel, // Recoil backwards along X away from bell flare (-X)
         duration: 0.05,
-        ease: 'power2.out',
-        yoyo: true,
-        repeat: 1
-      });
-
-      gsap.to(this.tromboneBody.rotation, {
-        z: -0.028 * vel,
-        duration: 0.06,
         ease: 'power2.out',
         yoyo: true,
         repeat: 1

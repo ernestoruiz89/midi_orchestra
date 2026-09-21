@@ -30,6 +30,7 @@ import { Recorder3D } from './Recorder3D.js';
 import { Clap3D } from './Clap3D.js';
 import { TubularBells3D } from './TubularBells3D.js';
 import { Trombone3D } from './Trombone3D.js';
+import { Tuba3D } from './Tuba3D.js';
 
 // Models are constructed only for assigned MIDI instances.
 export const instrumentFactories = {
@@ -164,6 +165,10 @@ export const instrumentFactories = {
   },
   trombone: (scene) => {
     const instrument = new Trombone3D(scene);
+    return instrument;
+  },
+  tuba: (scene) => {
+    const instrument = new Tuba3D(scene);
     return instrument;
   },
   guitar_2: (scene) => {

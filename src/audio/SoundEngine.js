@@ -83,7 +83,7 @@ export const GM_PROGRAM_MAP = {
   // Brass (56-63)
   56: { sf: 'trumpet', bus: 'trumpet' },
   57: { sf: 'trombone', bus: 'trombone' },
-  58: { sf: 'tuba', bus: 'trumpet' },
+  58: { sf: 'tuba', bus: 'tuba' },
   59: { sf: 'muted_trumpet', bus: 'trumpet' },
   60: { sf: 'french_horn', bus: 'frenchHorn' },
   61: { sf: 'brass_section', bus: 'trumpet' },
@@ -198,7 +198,7 @@ export class SoundEngine {
       'cello_2', 'flute', 'flute_2', 'xylophone', 'xylophone_2', 'synth',
       'synth_2', 'synth_3', 'synth_4', 'frenchHorn', 'clarinet', 'cabasa',
       'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro',
-      'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone',
+      'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba',
     ].map(instrument => [instrument, 1]));
 
     this.muted = {};
@@ -565,7 +565,7 @@ export class SoundEngine {
       'piano', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
       'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
       'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
-      'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone'
+      'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
     ];
     this.nativeInputs = {};
 
@@ -608,6 +608,7 @@ export class SoundEngine {
       case 'sax': return 0.35;
       case 'trumpet': return 0.45;
       case 'trombone': return 0.42;
+      case 'tuba': return 0.38;
       case 'frenchHorn': return 0.40;
       case 'clarinet': return 0.22;
       case 'timbales': return -0.15;
@@ -1298,6 +1299,12 @@ export class SoundEngine {
       envelope: { attack: 0.05, decay: 0.35, sustain: 0.8, release: 0.4 }
     }).connect(this.channels.trombone);
 
+    // Tuba: Deep resonant bass brass model
+    this.synths.tuba = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sawtooth' },
+      envelope: { attack: 0.08, decay: 0.45, sustain: 0.85, release: 0.5 }
+    }).connect(this.channels.tuba);
+
     // Clarinet: Warm hollow reed model
     this.synths.clarinet = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'square' },
@@ -1410,6 +1417,7 @@ export class SoundEngine {
           harp: 'orchestral_harp',
           frenchHorn: 'french_horn',
           trombone: 'trombone',
+          tuba: 'tuba',
           clarinet: 'clarinet',
           banjo: 'banjo',
           timpani: 'timpani',
@@ -1790,6 +1798,7 @@ export class SoundEngine {
       if (this.synths.tubularBells) this.synths.tubularBells.releaseAll();
       if (this.synths.frenchHorn) this.synths.frenchHorn.releaseAll();
       if (this.synths.trombone) this.synths.trombone.releaseAll();
+      if (this.synths.tuba) this.synths.tuba.releaseAll();
       if (this.synths.clarinet) this.synths.clarinet.releaseAll();
       if (this.synths.harp) this.synths.harp.releaseAll();
       if (this.synths.harmonica) this.synths.harmonica.releaseAll();

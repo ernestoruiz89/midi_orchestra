@@ -1,5 +1,6 @@
 import * as toneMidi from '@tonejs/midi';
 import { readSongPreset, writeSongPreset, deleteSongPreset } from './SongPresets.js';
+import { KaraokeParser } from './KaraokeParser.js';
 const Midi = toneMidi.Midi || toneMidi.default?.Midi || toneMidi.default || toneMidi;
 
 // Kept separate from audio scheduling: drumstick motion should prepare the
@@ -29,6 +30,7 @@ export const DEFAULT_GM_PROGRAMS = {
   doubleBass: 32,
   trumpet: 56,
   trombone: 57,
+  tuba: 58,
   frenchHorn: 60,
   sax: 66,
   clarinet: 71,
@@ -75,7 +77,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 48-55: Ensemble
   48: 'violin', 49: 'violin', 50: 'synth', 51: 'synth', 52: 'flute', 53: 'flute', 54: 'synth', 55: 'drums',
   // 56-63: Brass
-  56: 'trumpet', 57: 'trombone', 58: 'trumpet', 59: 'trumpet', 60: 'frenchHorn', 61: 'trumpet', 62: 'trumpet', 63: 'trumpet',
+  56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'trumpet', 62: 'trumpet', 63: 'trumpet',
   // 64-71: Reed
   64: 'sax', 65: 'sax', 66: 'sax', 67: 'sax',
   // 68-71: Pipes / Reeds
@@ -98,7 +100,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 
 const VALID_3D_INSTRUMENTS = new Set([
   'piano', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
-  'trumpet', 'trombone', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
+  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
 
@@ -151,6 +153,9 @@ export class MidiPlayer {
     this.onActivityUpdate = null; // (activityMap) => {}
     this.onActiveInstrumentsChanged = null; // (activeInstrumentsList) => {}
     this.onVisibleInstrumentsChanged = null; // (currentlyVisibleInstanceIds) => {}
+    this.karaokeData = { hasLyrics: false, lines: [], fullText: '', isKaraoke: false };
+    this.onKaraokeLoaded = null; // (karaokeData) => {}
+    this.onKaraokeUpdate = null; // (frame) => {}
 
     // Real-time instrument activity (0.0 to 1.0) for MIDIJam HUD meters and Director Cam
     this.instrumentActivity = {
@@ -162,6 +167,7 @@ export class MidiPlayer {
       doubleBass: 0,
       trumpet: 0,
       trombone: 0,
+      tuba: 0,
       sax: 0,
       violin: 0,
       cello: 0,
@@ -206,6 +212,17 @@ export class MidiPlayer {
       // Extract and map all tracks
       this._processTracks(midi);
 
+      try {
+        this.karaokeData = KaraokeParser.parse(arrayBuffer);
+      } catch (kErr) {
+        console.warn('[MidiPlayer] Failed to parse karaoke lyrics:', kErr);
+        this.karaokeData = { hasLyrics: false, lines: [], fullText: '', isKaraoke: false };
+      }
+
+      if (this.onKaraokeLoaded) {
+        this.onKaraokeLoaded(this.karaokeData);
+      }
+
       if (this.onSongLoaded) {
         this.onSongLoaded({
           name: this.songName,
@@ -213,7 +230,9 @@ export class MidiPlayer {
           bpm: this.bpm,
           trackCount: this.trackInfos.length,
           totalNotes: this.totalNoteCount,
-          tracks: this.trackInfos
+          tracks: this.trackInfos,
+          hasLyrics: this.karaokeData.hasLyrics,
+          karaoke: this.karaokeData
         });
       }
 
@@ -492,8 +511,13 @@ export class MidiPlayer {
       return 'trombone';
     }
 
+    // Tuba / Sousaphone:
+    if (/\b(tuba|sousaphone|bombardino|euphonium|sousaf[oó]n)\b/i.test(trackName)) {
+      return 'tuba';
+    }
+
     // I. Trumpet / Brass:
-    if (/\b(trumpet|trompeta|brass|horns?|tuba|cornet|metales)\b/i.test(trackName)) {
+    if (/\b(trumpet|trompeta|brass|horns?|cornet|metales)\b/i.test(trackName)) {
       return 'trumpet';
     }
 
@@ -565,6 +589,7 @@ export class MidiPlayer {
       return 'bass';
     }
     if (instFamily.includes('brass')) {
+      if (instName.includes('tuba') || instName.includes('sousaphone') || instName.includes('euphonium')) return 'tuba';
       if (instName.includes('horn')) return 'frenchHorn';
       if (instName.includes('trombone')) return 'trombone';
       if (instName.includes('trumpet') || instName.includes('cornet')) return 'trumpet';
@@ -957,6 +982,7 @@ export class MidiPlayer {
     this._releaseAllVisuals();
 
     this._emitVisibleInstruments(0, true);
+    this._updateKaraoke(0);
 
     if (this.onProgress) this.onProgress(0, this.duration, 0);
     if (this.onStateChange) this.onStateChange(false, false);
@@ -975,6 +1001,7 @@ export class MidiPlayer {
     this.currentTime = clampedTime;
     this._syncMidiControllersAt(clampedTime);
     this._emitVisibleInstruments(clampedTime, true);
+    this._updateKaraoke(clampedTime);
 
     const percent = this.duration > 0 ? (this.currentTime / this.duration) * 100 : 0;
     if (this.onProgress) this.onProgress(this.currentTime, this.duration, percent);
@@ -1034,6 +1061,8 @@ export class MidiPlayer {
       if (this.onActivityUpdate) {
         this.onActivityUpdate(this.instrumentActivity);
       }
+
+      this._updateKaraoke(this.currentTime);
 
       const percent = this.duration > 0 ? (this.currentTime / this.duration) * 100 : 0;
       if (this.onProgress) {
@@ -1336,7 +1365,7 @@ export class MidiPlayer {
   _releaseAllVisuals() {
     if (this.onNoteOff) {
       const allInsts = [
-        'piano', 'drums', 'guitar', 'bass', 'doubleBass', 'trumpet', 'trombone', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
+        'piano', 'drums', 'guitar', 'bass', 'doubleBass', 'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
         'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
         'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap',
         'acousticGuitar', 'piano_2', 'piano_3', 'piano_4', 'guitar_2', 'guitar_3', 'guitar_4',
@@ -1348,6 +1377,22 @@ export class MidiPlayer {
         allInsts.forEach(inst => this.onNoteOff(inst, note, '', true, inst, 0));
       }
       this.onNoteOff('drums', 0, 'all', true, 'drums', 0);
+    }
+  }
+
+  _updateKaraoke(time = this.currentTime) {
+    if (this.onKaraokeUpdate && this.karaokeData?.hasLyrics) {
+      this.onKaraokeUpdate(KaraokeParser.getFrame(this.karaokeData.lines, time));
+    }
+  }
+
+  clearKaraoke() {
+    this.karaokeData = { hasLyrics: false, lines: [], fullText: '', isKaraoke: false };
+    if (this.onKaraokeLoaded) {
+      this.onKaraokeLoaded(this.karaokeData);
+    }
+    if (this.onKaraokeUpdate) {
+      this.onKaraokeUpdate(KaraokeParser.getFrame([], 0));
     }
   }
 }

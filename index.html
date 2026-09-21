@@ -63,6 +63,9 @@
         <span data-i18n="nav.loadMidi">Load MIDI</span>
       </button>
       <input type="file" id="file-input" accept=".mid,.midi,.kar" style="display: none;" />
+      <button id="btn-toggle-lyrics" class="btn btn-icon-only" title="Toggle Karaoke Lyrics" data-i18n-title="karaoke.toggleTitle" style="display: none;">
+        <span>🎤</span>
+      </button>
 
       <button id="btn-open-tracks" class="btn btn-icon-only" title="MIDI Track Mapping" data-i18n-title="nav.tracksMap">
         <span>🎛️</span>
@@ -168,6 +171,7 @@
     <button class="cam-btn" data-preset="bass" title="Electric Bass Close-up" data-i18n="camera.bass" data-i18n-title="camera.bassTitle">🎸 Bass</button>
     <button class="cam-btn" data-preset="trumpet" title="Trumpet Close-up" data-i18n="camera.trumpet" data-i18n-title="camera.trumpetTitle">🎺 Trumpet</button>
     <button class="cam-btn" data-preset="trombone" title="Trombone Close-up" data-i18n="camera.trombone" data-i18n-title="camera.tromboneTitle">🎺 Trombone</button>
+    <button class="cam-btn" data-preset="tuba" title="Concert Tuba Close-up" data-i18n="camera.tuba" data-i18n-title="camera.tubaTitle">🎺 Tuba</button>
     <button class="cam-btn" data-preset="frenchHorn" title="French Horn Close-up" data-i18n="camera.frenchHorn" data-i18n-title="camera.frenchHornTitle">📯 French Horn</button>
     <button class="cam-btn" data-preset="sax" title="Alto Saxophone Close-up" data-i18n="camera.sax" data-i18n-title="camera.saxTitle">🎷 Sax</button>
     <button class="cam-btn" data-preset="clarinet" title="Clarinet Close-up" data-i18n="camera.clarinet" data-i18n-title="camera.clarinetTitle">🪵 Clarinet</button>
@@ -220,6 +224,22 @@
   <!-- Free Camera Hint -->
   <div class="free-cam-hint">
     <span data-i18n-html="camera.freeCamHint">💡 <b>Free Camera:</b> Drag to rotate | Right-click to pan | Scroll to zoom | <b>W A S D</b> keys to fly</span>
+  </div>
+
+  <!-- Karaoke Lyrics Display (Positioned above Playback Controls) -->
+  <div id="karaoke-bar" class="karaoke-bar glass-panel hidden" role="region" aria-label="Karaoke Lyrics">
+    <div class="karaoke-header-row">
+      <div class="karaoke-badge">
+        <span class="karaoke-badge-dot"></span>
+        <span id="karaoke-badge-text" class="karaoke-badge-text" data-i18n="karaoke.badge">🎤 KARAOKE</span>
+        <span id="karaoke-status-hint" class="karaoke-status-hint" style="display: none;"></span>
+      </div>
+      <button id="btn-karaoke-close" class="karaoke-close-btn" title="Ocultar letras / Hide lyrics" data-i18n-title="karaoke.closeTitle" aria-label="Close">✕</button>
+    </div>
+    <div class="karaoke-content">
+      <div id="karaoke-active-line" class="karaoke-line active-line"></div>
+      <div id="karaoke-next-line" class="karaoke-line next-line"></div>
+    </div>
   </div>
 
   <!-- Bottom Playback Control Bar -->
@@ -551,6 +571,20 @@
             <span class="strip-name" data-i18n="instruments.trombone">Trombone</span>
           </div>
           <div class="vu-meter"><div class="vu-fill" id="vu-mix-trombone"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.85" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <!-- Tuba Channel -->
+        <div class="mixer-strip" data-inst="tuba">
+          <div class="strip-header">
+            <span class="strip-icon">🎺</span>
+            <span class="strip-name" data-i18n="instruments.tuba">Tuba</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-tuba"></div></div>
           <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.85" />
           <div class="strip-buttons">
             <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>

@@ -36,6 +36,15 @@ export const translations = {
       controlsGuide: 'Controls Guide',
       langToggleTitle: 'Switch language / Cambiar idioma'
     },
+    karaoke: {
+      badge: '🎤 KARAOKE',
+      toggleTitle: 'Toggle Karaoke Lyrics',
+      closeTitle: 'Hide Lyrics',
+      intro: 'Intro',
+      instrumental: 'Solo',
+      ready: 'Ready',
+      noLyrics: 'No lyrics available for this song'
+    },
     midiSource: {
       title: '📁 Load MIDI',
       fileTitle: 'Choose a file',
@@ -72,6 +81,8 @@ export const translations = {
       trumpetTitle: 'Trumpet Close-up',
       trombone: '🎺 Trombone',
       tromboneTitle: 'Trombone Close-up',
+      tuba: '🎺 Tuba',
+      tubaTitle: 'Concert Tuba Close-up',
       frenchHorn: '📯 French Horn',
       frenchHornTitle: 'French Horn Close-up',
       sax: '🎷 Sax',
@@ -267,6 +278,7 @@ export const translations = {
       trumpet: 'Trumpet',
       trumpet_2: 'Trumpet 2',
       trombone: 'Trombone',
+      tuba: 'Tuba',
       frenchHorn: 'French Horn',
       frenchHorn_2: 'French Horn 2',
       sax: 'Sax',
@@ -340,6 +352,15 @@ export const translations = {
       controlsGuide: 'Guía de Controles',
       langToggleTitle: 'Cambiar idioma / Switch language'
     },
+    karaoke: {
+      badge: '🎤 KARAOKE',
+      toggleTitle: 'Mostrar/Ocultar letras de Karaoke',
+      closeTitle: 'Ocultar letras',
+      intro: 'Intro',
+      instrumental: 'Solo',
+      ready: 'Listo',
+      noLyrics: 'Sin letras disponibles para esta canción'
+    },
     midiSource: {
       title: '📁 Cargar MIDI',
       fileTitle: 'Elegir un archivo',
@@ -376,6 +397,8 @@ export const translations = {
       trumpetTitle: 'Primer Plano Trompeta',
       trombone: '🎺 Trombón',
       tromboneTitle: 'Primer Plano Trombón',
+      tuba: '🎺 Tuba',
+      tubaTitle: 'Primer Plano Tuba',
       frenchHorn: '📯 Corno Francés',
       frenchHornTitle: 'Primer Plano Corno Francés',
       sax: '🎷 Saxo',
@@ -571,6 +594,7 @@ export const translations = {
       trumpet: 'Trompeta',
       trumpet_2: 'Trompeta 2',
       trombone: 'Trombón',
+      tuba: 'Tuba',
       frenchHorn: 'Corno Francés',
       frenchHorn_2: 'Corno Francés 2',
       sax: 'Saxo',

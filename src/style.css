@@ -603,6 +603,178 @@ body {
   }
 }
 
+/* ==================== KARAOKE LYRICS BAR ==================== */
+.karaoke-bar {
+  position: absolute;
+  bottom: 98px; /* Positioned directly above playback controls bar */
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 980px);
+  min-height: 74px;
+  max-height: 120px;
+  border-radius: var(--radius-lg);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 22px 10px;
+  background: rgba(10, 14, 26, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 240, 255, 0.08);
+  pointer-events: auto;
+  user-select: none;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+}
+
+.karaoke-bar.hidden {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(12px);
+}
+
+.karaoke-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 3px;
+}
+
+.karaoke-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #00f0ff;
+}
+
+.karaoke-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00f0ff;
+  box-shadow: 0 0 8px #00f0ff;
+}
+
+.karaoke-badge-dot.pulsing {
+  animation: karaokeDotPulse 1.2s infinite ease-in-out;
+}
+
+@keyframes karaokeDotPulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.6); opacity: 1; box-shadow: 0 0 14px #00f0ff; }
+}
+
+.karaoke-status-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #ffd700;
+  background: rgba(255, 215, 0, 0.12);
+  border: 1px solid rgba(255, 215, 0, 0.25);
+  padding: 1px 7px;
+  border-radius: 6px;
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.karaoke-close-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.karaoke-close-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.karaoke-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+}
+
+.karaoke-line {
+  width: 100%;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.karaoke-line.active-line {
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  min-height: 1.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+}
+
+.karaoke-line.next-line {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.45);
+  min-height: 1.2rem;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 90%;
+}
+
+.karaoke-syllable {
+  display: inline-block;
+  white-space: pre;
+  transition: color 0.15s ease, text-shadow 0.15s ease, transform 0.15s ease;
+}
+
+/* Past sung syllable: vibrant cyan */
+.karaoke-syllable.past {
+  color: #00f0ff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+}
+
+/* Current singing syllable: bright white with glowing cyan bloom */
+.karaoke-syllable.current {
+  color: #ffffff;
+  text-shadow: 0 0 10px #00f0ff, 0 0 20px #00f0ff, 0 0 30px #0077ff;
+  transform: scale(1.06);
+  font-weight: 800;
+}
+
+/* Future syllable: crisp readable white */
+.karaoke-syllable.future {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Header Karaoke toggle active state */
+#btn-toggle-lyrics.active {
+  color: #00f0ff;
+  border-color: rgba(0, 240, 255, 0.4);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.35);
+}
+
 /* ==================== PLAYBACK TOOLBAR ==================== */
 .playback-bar {
   position: absolute;
@@ -1538,6 +1710,13 @@ kbd {
   .free-cam-hint {
     display: none;
   }
+  .karaoke-bar {
+    width: 95vw;
+    padding: 6px 14px 8px;
+  }
+  .karaoke-line.active-line {
+    font-size: 1.18rem;
+  }
   .playback-bar {
     width: 95vw;
     padding: 0 12px;
@@ -1632,6 +1811,19 @@ kbd {
     margin-left: 0;
     padding-left: 10px;
   }
+  .karaoke-bar {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 102px);
+    width: calc(100vw - 16px);
+    min-height: 64px;
+    padding: 6px 12px 8px;
+  }
+  .karaoke-line.active-line {
+    font-size: 1.05rem;
+    min-height: 1.5rem;
+  }
+  .karaoke-line.next-line {
+    font-size: 0.76rem;
+  }
   .playback-bar {
     bottom: max(8px, env(safe-area-inset-bottom));
     width: calc(100vw - 16px);
@@ -1721,6 +1913,19 @@ kbd {
   .camera-toolbar {
     top: 60px;
     min-height: 40px;
+  }
+  .karaoke-bar {
+    bottom: 68px;
+    width: min(96vw, 760px);
+    min-height: 48px;
+    padding: 3px 12px 5px;
+  }
+  .karaoke-line.active-line {
+    font-size: 0.96rem;
+    min-height: 1.3rem;
+  }
+  .karaoke-line.next-line {
+    display: none;
   }
   .playback-bar {
     bottom: 6px;

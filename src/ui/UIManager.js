@@ -1,6 +1,7 @@
 import { DemoSongs } from '../audio/DemoSongs.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
 import { i18n } from '../i18n/I18nManager.js';
+import { KaraokeManager } from './KaraokeManager.js';
 
 /**
  * UIManager handles DOM interactions, playback controls, modals,
@@ -36,6 +37,7 @@ export class UIManager {
     this._bindLanguageSwitcher();
     this._bindGlobalKeyboardShortcuts();
     this._bindMidiPlayerCallbacks();
+    this.karaokeManager = new KaraokeManager(this.midiPlayer, i18n);
     this.midiPlayer.setAlwaysShowInstruments(this.showAllInstruments);
     this._updateInstrumentVisibilityButton();
   }
@@ -462,7 +464,7 @@ export class UIManager {
         const inst = btn.dataset.inst;
         const allInsts = [
           'piano', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
-          'trumpet', 'trombone', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
+          'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
           'harp', 'harmonica', 'accordion', 'recorder', 'clap'
@@ -574,6 +576,7 @@ export class UIManager {
         this.midiPlayer.songName = songData.name;
         this.midiPlayer.duration = songData.duration;
         this.midiPlayer.bpm = songData.header.tempos[0].bpm;
+        this.midiPlayer.clearKaraoke();
 
         this.midiPlayer._processTracks(songData);
       }
@@ -957,6 +960,7 @@ export class UIManager {
       { id: 'banjo', label: isEs ? '🪕 Banjo de 5 Cuerdas' : '🪕 5-String Banjo' },
       { id: 'trumpet', label: isEs ? '🎺 Trompeta / Metales' : '🎺 Trumpet / Brass' },
       { id: 'trombone', label: isEs ? '🎺 Trombón de Varas' : '🎺 Tenor Trombone' },
+      { id: 'tuba', label: isEs ? '🎺 Tuba Sinfónica' : '🎺 Concert Tuba' },
       { id: 'frenchHorn', label: isEs ? '📯 Corno Francés' : '📯 French Horn' },
       { id: 'sax', label: isEs ? '🎷 Saxofón Tenor/Alto' : '🎷 Tenor/Alto Saxophone' },
       { id: 'clarinet', label: isEs ? '🪵 Clarinete' : '🪵 Clarinet' },

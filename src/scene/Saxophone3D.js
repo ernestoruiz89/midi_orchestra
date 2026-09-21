@@ -68,8 +68,8 @@ export class Saxophone3D {
 
     // Positioned front-right stage (Woodwind / Sax section)
     this.group.position.set(3.4, 1.25, 1.8);
-    // Angled to project sound toward the conductor and audience (body on left, keys & bell on right)
-    this.group.rotation.set(0.04, Math.PI * 0.38, 0.02);
+    // Angled to project sound toward conductor and audience matching trumpet & trombone
+    this.group.rotation.set(0.04, -Math.PI * 0.32, 0.02);
 
     this.keyPads = [];
     this.auxKeys = [];

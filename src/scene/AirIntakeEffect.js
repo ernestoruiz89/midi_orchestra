@@ -40,6 +40,7 @@ export class AirIntakeEffect {
       );
       mesh.position.copy(this.origin);
       mesh.quaternion.copy(ringOrientation);
+      mesh.visible = false;
       parent.add(mesh);
 
       this.rings.push({
@@ -54,24 +55,38 @@ export class AirIntakeEffect {
   start(velocity = 0.8) {
     this.active = true;
     this.velocity = THREE.MathUtils.clamp(velocity, 0.25, 1);
+    this.rings.forEach(({ mesh }) => {
+      mesh.visible = true;
+    });
   }
 
-  stop() {
+  stop(immediate = false) {
     this.active = false;
+    if (immediate) {
+      this.rings.forEach(({ material, mesh }) => {
+        material.opacity = 0;
+        mesh.visible = false;
+      });
+    }
   }
 
   update(delta) {
     const dt = Math.min(0.1, Math.max(0.001, delta));
 
     if (!this.active) {
-      this.rings.forEach(({ material }) => {
+      this.rings.forEach(({ material, mesh }) => {
         material.opacity = THREE.MathUtils.lerp(material.opacity, 0, dt * 10);
+        if (material.opacity < 0.005) {
+          material.opacity = 0;
+          mesh.visible = false;
+        }
       });
       return;
     }
 
     this.elapsed += dt;
     this.rings.forEach((ring) => {
+      ring.mesh.visible = true;
       const progress = (this.elapsed * 1.55 + ring.offset) % 1;
       const distanceFromMouth = this.distance * (1 - progress);
 
@@ -83,5 +98,15 @@ export class AirIntakeEffect {
       const fadeOut = Math.min(1, (1 - progress) / 0.22);
       ring.material.opacity = Math.min(fadeIn, fadeOut) * 0.58 * this.velocity;
     });
+  }
+
+  dispose() {
+    this.stop(true);
+    this.rings.forEach(({ mesh, material }) => {
+      if (mesh.parent) mesh.parent.remove(mesh);
+      if (mesh.geometry) mesh.geometry.dispose();
+      if (material) material.dispose();
+    });
+    this.rings = [];
   }
 }
