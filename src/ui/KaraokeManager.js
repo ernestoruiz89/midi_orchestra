@@ -226,6 +226,7 @@ export class KaraokeManager {
   show() {
     if (!this.dom.bar) return;
     this.dom.bar.classList.remove('hidden');
+    document.body.classList.add('karaoke-active');
     if (this.dom.btnToggleHeader) {
       this.dom.btnToggleHeader.classList.add('active');
     }
@@ -234,6 +235,7 @@ export class KaraokeManager {
   hide() {
     if (!this.dom.bar) return;
     this.dom.bar.classList.add('hidden');
+    document.body.classList.remove('karaoke-active');
     if (this.dom.btnToggleHeader) {
       this.dom.btnToggleHeader.classList.remove('active');
     }
