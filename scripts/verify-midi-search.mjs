@@ -33,9 +33,12 @@ try {
   const zen = await search({ source: 'zenpiano' });
   assert.equal(first.availableSources.includes('zenpiano'), zen.total > 0);
   assert.ok(zen.items.every(song => song.source === 'zenpiano' && catalogPlayback(song.page) === catalogPlayback(song.url)));
+  const pdmx = await search({ source: 'pdmx' });
+  assert.equal(first.availableSources.includes('pdmx'), pdmx.total > 0);
+  assert.ok(pdmx.items.every(song => song.source === 'pdmx' && !('packed' in song)));
   assert.equal(new Set([...first.items, ...second.items].map(row => row.url)).size, 2 * first.pageSize);
 
-  let total = zen.total;
+  let total = zen.total + pdmx.total;
   for (const source of ['mutopia', 'wikimedia', 'midisaya', 'tanner', 'midicn', 'vgmusic',
     'midiworld', 'metalmidi', 'midis101', 'bitmidi', 'freemidis']) {
     const page = await search({ source });
@@ -98,7 +101,9 @@ try {
   assert.equal(catalogPlayback(vg.page + '?url=http://localhost/'), undefined);
   const cn = (await search({ source: 'midicn', q: 'bach' })).items[0];
   assert.match(cn.url, /^https:\/\/(zip|midi|lib)\.midicn\.com\/midi\/[a-f0-9]{2}\/[a-f0-9]{64}\.mid$/);
-  assert.equal(catalogPlayback(cn.url).song.title, cn.title);
+  const cnPlayback = catalogPlayback(cn.url);
+  if (cnPlayback.packed) assert.ok(cn.url.endsWith('/' + cnPlayback.packed.sha256 + '.mid'));
+  else assert.equal(cnPlayback.song.title, cn.title);
   assert.equal((await search({ source: 'tanner', q: 'a memory away' })).items[0].artist, 'Tanner Helland');
   assert.equal((await search({ q: 'zzzzz-no-such-midi-12345' })).total, 0);
   assert.deepEqual(await readdir(temp), ['cache']);

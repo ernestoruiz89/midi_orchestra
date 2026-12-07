@@ -34,7 +34,7 @@ npm run build
 
 ## MIDI catalog
 
-**Search MIDI** next to **Demo Songs** searches the metadata in `server/catalog/`. Searching never downloads music. The first playback saves the selected file in the server library. Subsequent plays and shared links reuse that copy across visitors, restarts, and deployments. Open the source link on a result to check credits and usage terms.
+**Search MIDI** next to **Demo Songs** searches the metadata in `server/catalog/` and any installed PDMX library. Searching never downloads music. The first playback of a remote catalog entry saves the selected file in the server library. Subsequent plays and shared links reuse that copy across visitors, restarts, and deployments. Open the source link on a result to check credits and usage terms.
 
 The library is organized by source and artist (game for VGMusic, initial for filenames without artist information on BitMidi and Midis101). A short identifier keeps different versions of a title separate. The default path is `~/.midi-orchestra/library/` in development and `/var/lib/midi-orchestra/library/` with the bundled systemd service. Set `MIDI_LIBRARY_DIR` to override it. Only URLs in the installed catalog qualify for permanent storage. Other public MIDI URLs use a separate two-hour cache.
 
@@ -42,6 +42,7 @@ Search groups matching titles and credits into one row, ignoring case, punctuati
 
 - [Mutopia](https://www.mutopiaproject.org/), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:MIDI_files), and [Midisaya](https://github.com/wachin/midisaya-backup) provide individual scores, recordings, and arrangements.
 - [midicn-lib](https://github.com/midicn/midi-library) contributes its open `main` catalog. Each result credits the original dataset and links to the track. See the [per-source terms](https://github.com/midicn/midi-library/blob/main/LICENSE.md).
+- **PDMX (MuseScore)** plays MIDI files directly from an installed copy of [PDMX v9](https://zenodo.org/records/15571083). Each result links to the dataset and the original score. Shared MuseScore links in the index resolve locally, including when a track was previously shared through midicn-lib.
 - Music by [Tanner Helland](https://github.com/tannerhelland/free-music) is provided unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [VGMusic](https://www.vgmusic.com/) results credit the sequencer and link to the individual HTML entry. Playback depends on the source accepting the request. The music belongs to its respective authors. See the [archive terms](https://www.vgmusic.com/information/legal.php).
 - [MIDIWorld](https://www.midiworld.com/files/), [Metal MIDI](https://metal-midi.grahamdowney.com/midi.html) and [Midis101](https://midis101.com/) provide song and download listings. Midis101 indexing can resume from local page checkpoints in `node_modules/.cache/midi-index/`.
@@ -51,6 +52,21 @@ Search groups matching titles and credits into one row, ignoring case, punctuati
 Vite serves both `/midi-search` and `/midi-proxy` during development and preview. Production needs `server/midi-proxy.cjs` and the routes in `server/midi-orchestra-proxy.nginx.conf` alongside the static build.
 
 Run `npm run index:midi` to refresh the standard catalogs, or `npm run index:midi -- midicn tanner vgmusic` to refresh specific sources. Run `node scripts/verify-midi-search.mjs` to check the search API offline. Restart the running Vite or proxy process to pick up the new files in `server/catalog/`.
+
+### Install the PDMX library
+
+After `npm ci`, use Python 3.9+ and Node.js to install and check the library. Allow about 2 GB of free space for the first import. The download cache and the installed files live outside Git.
+
+```sh
+python3 scripts/index-pdmx.py
+node scripts/verify-pdmx.mjs
+```
+
+The importer checks the published MD5 values of `PDMX.csv`, `metadata.tar.gz` and `mid.tar.gz`. Pass `--input DIRECTORY` to reuse downloaded archives. It selects public, downloadable scores in the intersection of the dataset's valid, deduplicated and conflict-free license subsets, excluding drafts, paywalled entries and empty files. It packs unique MIDI bytes by SHA-256. The verifier checks every file's hash, reads its MIDI events and samples the player. Add `--full` to build the full player model for every file.
+
+The default installation directory is `~/.midi-orchestra/pdmx/` or `/var/lib/midi-orchestra/pdmx/` with the bundled service. Set `PDMX_DIR` consistently for the importer, verifier and proxy to override it. For production, prepare and verify a separate directory, install the generated `.bin` followed by `index.json` with read access for the service, then restart the MIDI proxy. Future application updates reuse that installation. The filter stays hidden without a library. Run `node scripts/test-pdmx.mjs` for isolated, offline tests.
+
+The [PDMX authors](https://github.com/pnlong/PDMX) document differences between the public license tags and some score files. The filter uses their `no_license_conflict` subset. Check the rights to the individual work and arrangement before reuse. Research credits go to [Long et al., ICASSP 2025](https://doi.org/10.1109/ICASSP49660.2025.10890217) and [Xu et al., 2024](https://arxiv.org/abs/2410.02084).
 
 ### Optional ZenPiano index
 

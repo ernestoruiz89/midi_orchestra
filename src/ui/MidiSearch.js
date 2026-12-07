@@ -91,6 +91,9 @@ export function bindMidiSearch(playSong) {
     if (midicn) {
       info.append(externalLink('midicn-lib', 'https://github.com/midicn/midi-library'), ' · ',
         externalLink(song.detail, song.page));
+    } else if (song.source === 'pdmx') {
+      info.append(externalLink('PDMX', 'https://zenodo.org/records/15571083'), ' · ',
+        externalLink('MuseScore', song.page));
     } else {
       info.append(externalLink(labels.get(song.source), song.page));
     }

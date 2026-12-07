@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { readPdmx } = require('./pdmx.cjs');
 
-const sources = ['mutopia', 'wikimedia', 'midisaya', 'midicn', 'tanner', 'vgmusic',
+const sources = ['mutopia', 'wikimedia', 'midisaya', 'pdmx', 'midicn', 'tanner', 'vgmusic',
   'metalmidi', 'midiworld', 'midis101', 'bitmidi', 'freemidis', 'zenpiano'];
 const pageSize = 20;
 let catalog;
@@ -19,12 +20,21 @@ function identity(song) {
 }
 
 function readSource(source) {
+  if (source === 'pdmx') {
+    try {
+      return readPdmx();
+    } catch (error) {
+      console.error('PDMX unavailable:', error.message);
+      return [];
+    }
+  }
   const file = path.join(__dirname, 'catalog', source + '.json');
   if (source === 'zenpiano' && !fs.existsSync(file)) return [];
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
 function searchRow(song, text) {
+  if (song.source === 'pdmx') text += ' pdmx musescore';
   return { song, title: normalize(song.title), artist: normalize(song.artist), text };
 }
 
@@ -32,11 +42,15 @@ function loadCatalog(read = readSource) {
   const playback = new Map();
   const groups = new Map();
   const bySource = new Map();
+  const packedByHash = new Map();
   const lists = sources.map(source => {
     const primary = [];
     const filtered = [];
+    const aliases = new Map();
     bySource.set(source, filtered);
     for (const song of read(source)) {
+      const packed = song.packed;
+      if (packed) delete song.packed;
       song.source = source;
       song.url ??= song.page;
       let remoteUrl = song.url;
@@ -53,18 +67,32 @@ function loadCatalog(read = readSource) {
       }
       // Commons sometimes supplies a license notice or a guessed uploader as the artist.
       if (/^(No machine-readable author|Public domainPublic domain)/i.test(song.artist)) song.artist = '';
-      if (source === 'zenpiano') {
-        // A credited MIDI may already have a library file and a search result.
-        // Keep its ZenPiano title searchable under the filter, sharing playback.
-        const original = playback.get(song.url);
+      if (source === 'midicn' || source === 'zenpiano') {
+        // midicn URLs contain the SHA-256 of the exact MIDI. Keep older shared
+        // URLs and the source filter working, without a second result or copy.
+        const hash = source === 'midicn' && song.url.match(/\/([a-f0-9]{64})\.mid$/)?.[1];
+        const original = hash ? packedByHash.get(hash) : playback.get(song.url);
         if (original) {
-          playback.set(song.page, original);
-          filtered.push(searchRow(song, identity(song)));
+          playback.set(song.url, original);
+          if (source === 'zenpiano') playback.set(song.page, original);
+          const key = identity(song);
+          const alias = aliases.get(key);
+          if (alias) {
+            (alias.versions ??= [alias.song]).push(song);
+          } else {
+            const row = searchRow(song, key);
+            aliases.set(key, row);
+            filtered.push(row);
+          }
           continue;
         }
       }
       if (playback.has(song.url)) continue;
       const entry = { song, url: remoteUrl };
+      if (packed) {
+        entry.packed = packed;
+        packedByHash.set(packed.sha256, entry);
+      }
       playback.set(song.url, entry);
       if (source === 'zenpiano') playback.set(song.page, entry);
       if (source === 'bitmidi') playback.set(remoteUrl, entry);
@@ -72,6 +100,7 @@ function loadCatalog(read = readSource) {
       const key = identity(song);
       const existing = groups.get(key);
       if (existing) {
+        if (source === 'pdmx' && !existing.text.endsWith(' pdmx musescore')) existing.text += ' pdmx musescore';
         const versions = existing.versions ??= [existing.song];
         if (versions.at(-1).source !== source) filtered.push(existing);
         versions.push(song);

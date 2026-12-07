@@ -259,16 +259,19 @@ async function handleRequest(request, response) {
 
   try {
     const entry = catalogPlayback(parsedUrl.href);
-    const cached = await getOrDownload(entry?.url || parsedUrl.href, entry?.song);
-    const stat = await fsp.stat(cached.midi);
+    const packed = entry?.packed;
+    const cached = packed ? { midi: packed.pack, library: 'HIT' }
+      : await getOrDownload(entry?.url || parsedUrl.href, entry?.song);
+    const size = packed?.size ?? (await fsp.stat(cached.midi)).size;
+    const range = packed ? { start: packed.offset, end: packed.offset + size - 1 } : undefined;
     response.writeHead(200, {
       'Content-Type': 'audio/sp-midi',
       ...(entry && { 'X-MIDI-Title': encodeURIComponent(entry.song.title), 'X-MIDI-Library': cached.library }),
-      'Content-Length': stat.size,
+      'Content-Length': size,
       'Cache-Control': 'private, max-age=3600',
       'X-MIDI-Orchestra-Proxy': '1'
     });
-    await streamPipeline(fs.createReadStream(cached.midi), response);
+    await streamPipeline(fs.createReadStream(cached.midi, range), response);
   } catch (error) {
     console.error('MIDI proxy error:', error.message);
     if (!response.headersSent && !response.destroyed) sendError(response, 422, 'Unable to download this MIDI file.');
