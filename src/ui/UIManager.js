@@ -28,10 +28,7 @@ export class UIManager {
     this._bindVirtualBandStrip();
     this._bindDemoSongsModal();
     bindMidiSearch(async (song, signal) => {
-      // Start Web Audio inside the click gesture, before awaiting the remote MIDI.
-      await this.soundEngine.init();
-      if (signal.aborted) return false;
-      const loaded = await this.loadMidiFromUrl(song.url, { displayTitle: song.title, signal });
+      const loaded = await this.loadMidiFromUrl(song.url, { displayTitle: song.title, signal, unlockAudio: true });
       return loaded && this.midiPlayer.isPlaying;
     });
     this._bindFileUploadAndDropzone();
@@ -558,6 +555,19 @@ export class UIManager {
     });
   }
 
+  // All entry points share the same request. A slower download or audio
+  // initialization must never replace the user's most recent selection.
+  _beginSongLoad(parentSignal) {
+    this._songLoad?.abort();
+    const request = new AbortController();
+    this._songLoad = request;
+    if (parentSignal) {
+      if (parentSignal.aborted) request.abort();
+      else parentSignal.addEventListener('abort', () => request.abort(), { once: true, signal: request.signal });
+    }
+    return request.signal;
+  }
+
   async loadDemoSong(songId, {
     autoplay = true,
     startTime = null,
@@ -566,19 +576,23 @@ export class UIManager {
   } = {}) {
     const song = DemoSongs.getSongsList().find(item => item.id === songId);
     const selectedSongId = song?.id || songId;
-    this.midiPlayer.stop();
+    const signal = this._beginSongLoad();
 
     try {
       if (song?.file) {
         this.showToast(i18n.t('toasts.processingFile', song.name));
-        const response = await fetch(song.file);
+        const response = await fetch(song.file, { signal });
         if (!response.ok) {
           throw new Error(`Unable to load demo MIDI (${response.status})`);
         }
-        await this.midiPlayer.loadMidiData(await response.arrayBuffer(), decodeURIComponent(song.file.split('/').pop()));
+        const bytes = await response.arrayBuffer();
+        if (signal.aborted) return;
+        await this.midiPlayer.loadMidiData(bytes, decodeURIComponent(song.file.split('/').pop()));
+        if (signal.aborted) return;
         this.midiPlayer.songName = song.name;
       } else {
         const songData = DemoSongs.getSongData(songId);
+        this.midiPlayer.stop();
         this.midiPlayer.loadSongPreset(`demo:${songId}`);
         this.midiPlayer.midiData = songData;
         this.midiPlayer.songName = songData.name;
@@ -589,12 +603,11 @@ export class UIManager {
         this.midiPlayer._processTracks(songData);
       }
     } catch (err) {
+      if (signal.aborted) return;
       console.error('Failed to load demo MIDI:', err);
       this.showToast(i18n.t('toasts.fileError'));
       return;
     }
-
-    this._applyActiveInstruments(this.midiPlayer.getActiveInstruments());
 
     this.dom.songTitle.textContent = this.midiPlayer.songName;
     this.dom.songBpm.textContent = `${this.midiPlayer.bpm} BPM`;
@@ -612,8 +625,9 @@ export class UIManager {
     this._applySharedCameraPreset(cameraPreset);
 
     this.showToast(i18n.t('toasts.songLoaded', this.midiPlayer.songName));
-    const autoplayPromise = this._startAutoplayIfRequested(autoplay);
+    const autoplayPromise = this._startAutoplayIfRequested(autoplay, signal);
     if (!nonBlockingAutoplay) await autoplayPromise;
+    if (signal.aborted) return;
     this._syncShareUrl(this.midiPlayer?.currentTime || shouldStart, { autoplay });
   }
 
@@ -699,10 +713,13 @@ export class UIManager {
       return;
     }
 
+    const signal = this._beginSongLoad();
     try {
       this.showToast(i18n.t('toasts.processingFile', file.name));
       const buffer = await file.arrayBuffer();
+      if (signal.aborted) return;
       await this.midiPlayer.loadMidiData(buffer, file.name);
+      if (signal.aborted) return;
 
       this.dom.songTitle.textContent = file.name.replace(/\.[^/.]+$/, '');
       this._setSongTitleShareable(false);
@@ -718,8 +735,9 @@ export class UIManager {
       if (this.dom.btnDirectorMode) this.dom.btnDirectorMode.classList.remove('active');
 
       this.showToast(i18n.t('toasts.fileLoaded', this.midiPlayer.trackInfos.length));
-      await this.midiPlayer.play();
+      await this.midiPlayer.play(signal);
     } catch (err) {
+      if (signal.aborted) return;
       console.error('Error al cargar archivo MIDI:', err);
       this.showToast(i18n.t('toasts.fileError'));
     }
@@ -731,7 +749,8 @@ export class UIManager {
     cameraPreset = 'overview',
     nonBlockingAutoplay = false,
     displayTitle,
-    signal
+    signal: parentSignal,
+    unlockAudio = false
   } = {}) {
     let midiUrl;
     try {
@@ -742,18 +761,23 @@ export class UIManager {
       return false;
     }
 
+    if (parentSignal?.aborted) return null;
+    const signal = this._beginSongLoad(parentSignal);
     try {
+      // Start Web Audio inside the search result's click gesture.
+      if (unlockAudio) await this.soundEngine.init();
+      if (signal.aborted) return null;
       const fileName = this._getMidiUrlFileName(midiUrl);
       this.showToast(i18n.t('toasts.processingFile', displayTitle || fileName));
       const response = await this._fetchRemoteMidi(midiUrl, signal);
       if (!response.ok) throw new Error(`Unable to load MIDI URL (${response.status})`);
 
       const bytes = await response.arrayBuffer();
-      if (signal?.aborted) return false;
+      if (signal.aborted) return null;
       await this.midiPlayer.loadMidiData(bytes, fileName);
+      if (signal.aborted) return null;
       const catalogTitle = displayTitle || decodeURIComponent(response.headers.get('X-MIDI-Title') || '');
       if (catalogTitle) this.midiPlayer.songName = catalogTitle;
-      this._applyActiveInstruments(this.midiPlayer.getActiveInstruments());
 
       this.dom.songTitle.textContent = this.midiPlayer.songName;
       this.dom.songBpm.textContent = `${this.midiPlayer.bpm} BPM`;
@@ -772,9 +796,9 @@ export class UIManager {
       this._syncShareUrl(shouldStart, { autoplay });
       const autoplayPromise = this._startAutoplayIfRequested(autoplay, signal);
       if (!nonBlockingAutoplay) await autoplayPromise;
-      return true;
+      return signal.aborted ? null : true;
     } catch (err) {
-      if (signal?.aborted) return false;
+      if (signal.aborted) return null;
       console.error('Error loading MIDI URL:', err);
       this.showToast(i18n.t('toasts.urlError'));
       return false;
@@ -798,6 +822,7 @@ export class UIManager {
     try {
       await this.midiPlayer.play(signal);
     } catch (err) {
+      if (signal?.aborted) return;
       console.warn('Shared-link autoplay was blocked:', err);
       this.showToast(i18n.getLocale() === 'es'
         ? 'El navegador bloqueó la reproducción automática. Presiona Reproducir.'
@@ -1183,7 +1208,8 @@ export class UIManager {
     this.midiPlayer.onProgress = (current, total, percent) => {
       if (!this.isSeeking) {
         this.dom.seekSlider.value = percent;
-        this.dom.timeCurrent.textContent = this._formatTime(current);
+        const time = this._formatTime(current);
+        if (this.dom.timeCurrent.textContent !== time) this.dom.timeCurrent.textContent = time;
       }
     };
 
@@ -1212,6 +1238,7 @@ export class UIManager {
     this.midiPlayer.onNoteOff = (instrument, midiPitch, noteName, force = false, instanceId = null) => {
       this.sceneManager.handleNoteOff(instrument, midiPitch, noteName, force, instanceId);
     };
+    this.midiPlayer.onResetVisuals = () => this.sceneManager.resetInstrumentAnimations();
 
     // Control Change (CC) -> 3D scene dispatch (pedals, expression, mod wheel)
     this.midiPlayer.onControlChange = (channel, controller, value, instrument) => {
@@ -1224,16 +1251,18 @@ export class UIManager {
         const bar = this.dom.vuBars[inst];
         const act = activityMap[inst] || 0;
         if (bar) {
-          bar.style.width = `${Math.min(100, Math.round(act * 100))}%`;
+          const width = `${Math.min(100, Math.round(act * 100))}%`;
+          if (bar.style.width !== width) bar.style.width = width;
         }
       }
-      if (this.dom.mixerVuBars) {
+      if (this.dom.mixerVuBars && !this.dom.drawerMixer.classList.contains('hidden')) {
         for (const inst in this.dom.mixerVuBars) {
           const mixerBar = this.dom.mixerVuBars[inst];
           const baseInst = inst.split('_')[0];
           const act = activityMap[inst] !== undefined ? activityMap[inst] : (activityMap[baseInst] || 0);
           if (mixerBar) {
-            mixerBar.style.height = `${Math.min(100, Math.round(act * 100))}%`;
+            const height = `${Math.min(100, Math.round(act * 100))}%`;
+            if (mixerBar.style.height !== height) mixerBar.style.height = height;
           }
         }
       }
@@ -1264,12 +1293,9 @@ export class UIManager {
 
     // Highlight active instruments when song is loaded
     this.midiPlayer.onSongLoaded = (songInfo) => {
-      this._refreshMixerControls();
       this.dom.songTitle.textContent = songInfo.name;
       this.dom.songBpm.textContent = `${songInfo.bpm} BPM`;
       this.dom.timeTotal.textContent = this._formatTime(songInfo.duration);
-
-      this._applyActiveInstruments(this.midiPlayer.getActiveInstruments());
     };
   }
 

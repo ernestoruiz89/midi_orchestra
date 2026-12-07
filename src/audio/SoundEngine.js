@@ -225,6 +225,7 @@ export class SoundEngine {
     this.gmMasterCompressor = null;
     this.gmMasterGain = null;
     this.gmAnalyser = null;
+    this._spectrum = new Float32Array(64).fill(-100);
     this.gmEqualizer = null;
 
     // Tone.js nodes
@@ -295,7 +296,17 @@ export class SoundEngine {
 
   async init() {
     if (this.initialized) return;
+    // A second Play or search result can arrive while the first reverb is
+    // still being generated. Build only one graph on the shared context.
+    if (!this._initializing) {
+      this._initializing = this._initializeAudio().finally(() => {
+        this._initializing = null;
+      });
+    }
+    return this._initializing;
+  }
 
+  async _initializeAudio() {
     await Tone.start();
     const ctx = Tone.getContext().rawContext;
 
@@ -483,7 +494,7 @@ export class SoundEngine {
    * part of midis2jam2's sequencer: controller messages travel with the song,
    * instead of replacing the song's own balance with a fixed application mix.
    */
-  applyMidiControlChange(channel, controller, value) {
+  applyMidiControlChange(channel, controller, value, time) {
     const ch = Math.max(0, Math.min(15, Number(channel) || 0));
     const cc = Math.max(0, Math.min(127, Math.round(Number(controller) || 0)));
     const ccValue = Math.max(0, Math.min(127, Math.round((Number(value) || 0) * 127)));
@@ -502,7 +513,7 @@ export class SoundEngine {
 
     if (this.gmSynthReady && this.gmSynth) {
       try {
-        this.gmSynth.controllerChange(ch, cc, ccValue);
+        this.gmSynth.controllerChange(ch, cc, ccValue, Number.isFinite(time) ? { time } : undefined);
       } catch (e) {
         console.warn('GM synthesizer control-change warning:', e);
       }
@@ -517,7 +528,7 @@ export class SoundEngine {
     }
   }
 
-  applyMidiPitchBend(channel, value) {
+  applyMidiPitchBend(channel, value, time) {
     const ch = Math.max(0, Math.min(15, Number(channel) || 0));
     const normalized = Math.max(-1, Math.min(1, Number(value) || 0));
     const bendValue = Math.max(0, Math.min(16383, Math.round((normalized + 1) * 8192)));
@@ -525,7 +536,7 @@ export class SoundEngine {
 
     if (this.gmSynthReady && this.gmSynth) {
       try {
-        this.gmSynth.pitchWheel(ch, bendValue);
+        this.gmSynth.pitchWheel(ch, bendValue, Number.isFinite(time) ? { time } : undefined);
       } catch (e) {
         console.warn('GM synthesizer pitch-bend warning:', e);
       }
@@ -630,6 +641,7 @@ export class SoundEngine {
    * synthesizer and one coherent SoundFont for all 16 MIDI channels.
    */
   async _loadUnifiedGmSynth(ctx, trackInfos = []) {
+    this._latestGmTracks = trackInfos;
     this._routeGmSynthChannels(trackInfos);
 
     if (this.gmSynthReady && this.gmSynth) return true;
@@ -658,7 +670,7 @@ export class SoundEngine {
           };
       console.log(`Loading GeneralUser GS ${soundBankConfig.label}...`);
 
-      await nativeContext.audioWorklet.addModule('/audio/spessasynth_processor.min.js');
+      await nativeContext.audioWorklet.addModule('/audio/spessasynth_processor.min.js?v=4.3.14-1');
 
       const response = await fetch(soundBankConfig.url);
       if (!response.ok) {
@@ -707,6 +719,7 @@ export class SoundEngine {
 
       this.gmAnalyser = nativeContext.createAnalyser();
       this.gmAnalyser.fftSize = 128;
+      this._spectrum = new Float32Array(this.gmAnalyser.frequencyBinCount);
       this.gmAnalyser.smoothingTimeConstant = 0.72;
 
       this.gmMasterCompressor.connect(this.gmEqualizer.bass);
@@ -729,7 +742,7 @@ export class SoundEngine {
 
       this.gmSynth = synth;
       this.gmSynthReady = true;
-      this._routeGmSynthChannels(trackInfos);
+      this._routeGmSynthChannels(this._latestGmTracks);
       console.log('GeneralUser GS GM synthesizer ready.');
       return true;
     })().catch((error) => {
@@ -1760,12 +1773,23 @@ export class SoundEngine {
 
   getVisualizerData() {
     if (this.gmSynthReady && this.gmAnalyser) {
-      const values = new Float32Array(this.gmAnalyser.frequencyBinCount);
-      this.gmAnalyser.getFloatFrequencyData(values);
-      return values;
+      this.gmAnalyser.getFloatFrequencyData(this._spectrum);
+      return this._spectrum;
     }
-    if (!this.analyser) return new Float32Array(64).fill(-100);
+    if (!this.analyser) return this._spectrum;
     return this.analyser.getValue();
+  }
+
+  getMidiClock() {
+    return this.gmSynthReady && !this.activeMidiOutput ? this.gmSynth.context : null;
+  }
+
+  cancelScheduledMidi() {
+    // Retiming should leave sounding voices alone. The next note will
+    // reselect its program in case a queued program change was discarded.
+    if (!this.gmSynthReady) return;
+    this.gmSynth.worklet.port.postMessage({ type: 'cancelScheduledMidi' });
+    this.currentPrograms.fill(-1);
   }
 
   stopAll() {

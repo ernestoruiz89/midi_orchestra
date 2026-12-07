@@ -114,7 +114,8 @@ async function bootstrap() {
       cameraPreset: requestedCamera,
       nonBlockingAutoplay: requestedAutoplay
     });
-    if (!loaded) {
+    // A superseded request returns null. Only a genuine failure needs a fallback.
+    if (loaded === false) {
       await uiManager.loadDemoSong(DEFAULT_DEMO_ID, { autoplay: false, cameraPreset: requestedCamera });
     }
   } else {

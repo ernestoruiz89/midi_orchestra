@@ -606,6 +606,16 @@ export class Trombone3D {
     }
   }
 
+  reset() {
+    this.airIntake?.stop();
+    clearTimeout(this.idleReturnTimer);
+    this.idleReturnTimer = null;
+    if (this.slideGroup) {
+      gsap.killTweensOf(this.slideGroup.position);
+      this.slideGroup.position.x = 0;
+    }
+  }
+
   onNoteOff(midiPitch) {
     this.airIntake?.stop();
 

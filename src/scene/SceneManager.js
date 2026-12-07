@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { Stage } from './Stage.js';
 import { instrumentFactories } from './InstrumentFactory.js';
-import { InstrumentDetail, releaseInstrument } from './InstrumentDetail.js';
+import { InstrumentDetail, releaseInstruments } from './InstrumentDetail.js';
 import { CameraController } from './CameraController.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
 
@@ -27,6 +27,8 @@ export class SceneManager {
 
     // Core Three.js components
     this.scene = new THREE.Scene();
+    // Three has already updated the world matrices when this hook runs.
+    this.scene.onBeforeRender = () => this._updateInstrumentDetail();
     this.scene.background = new THREE.Color(0x060608);
     this.scene.fog = new THREE.FogExp2(0x060608, 0.035);
 
@@ -92,13 +94,15 @@ export class SceneManager {
 
   syncAssignedInstruments(instrumentNames) {
     const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key)));
+    const removed = [];
     for (const [key, instrument] of Object.entries(this.allInstruments)) {
       if (assigned.has(key)) continue;
-      releaseInstrument(instrument, this.scene);
+      removed.push(instrument);
       delete this.allInstruments[key];
       this.instrumentDetails.delete(key);
       this.instrumentHomeTransforms.delete(key);
     }
+    releaseInstruments(removed, this.scene);
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
       const instrument = instrumentFactories[key](this.scene);
@@ -1255,6 +1259,20 @@ export class SceneManager {
     this.stage.pulseInstrumentSpotlight(spotName, velocity, duration);
   }
 
+  resetInstrumentAnimations() {
+    // Winds and percussion reset the entire model in one forced release.
+    // Only polyphonic models keep separate state for individual pitches.
+    for (const instrument of Object.values(this.allInstruments)) {
+      if (instrument.reset) {
+        instrument.reset();
+      } else if (instrument.activeNotes instanceof Map) {
+        for (const pitch of instrument.activeNotes.keys()) instrument.onNoteOff(pitch, true);
+      } else {
+        instrument.onNoteOff?.(0, true);
+      }
+    }
+  }
+
   // Handle Note-Off for 3D Instruments (supporting duplicate instances)
   handleNoteOff(instrument, midiPitch, noteName, force = false, instanceId = null) {
     const targetKey = (instanceId && this.allInstruments[instanceId]) ? instanceId : instrument;
@@ -1332,19 +1350,19 @@ export class SceneManager {
       }
     }
 
-    // Render frame
-    // Re-evaluate fine detail at 5 Hz, not for every animation tick.
-    if (!this._nextDetailUpdate || timestamp >= this._nextDetailUpdate) {
-      this.scene.updateMatrixWorld(true);
-      const preset = this.cameraController.currentPreset;
-      for (const [key, detail] of this.instrumentDetails) {
-        if (detail.group.visible) {
-          const focused = preset === key || preset?.startsWith(`${key}_`);
-          detail.update(this.camera, this.container.clientHeight, focused);
-        }
-      }
-      this._nextDetailUpdate = timestamp + 200;
-    }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _updateInstrumentDetail() {
+    const now = performance.now();
+    if (now < this._nextDetailUpdate) return;
+    this._nextDetailUpdate = now + 200;
+    const preset = this.cameraController.currentPreset;
+    const height = this.container.clientHeight;
+    for (const [key, detail] of this.instrumentDetails) {
+      if (!detail.group.visible) continue;
+      const focused = preset === key || preset?.startsWith(`${key}_`);
+      detail.update(this.camera, height, focused);
+    }
   }
 }

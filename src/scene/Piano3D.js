@@ -1123,6 +1123,17 @@ export class Piano3D {
     }
   }
 
+  reset() {
+    this.ccSustainActive = false;
+    for (const [pitch, key] of Object.entries(this.keyMeshes)) {
+      if (key.activeCount || key.pivot.rotation.x || key.mat.emissiveIntensity) {
+        this.onNoteOff(Number(pitch), true);
+      }
+    }
+    this.setSustainPedal(false);
+    this.setUnaCordaPedal(false);
+  }
+
   // Note-Off Event Trigger
   onNoteOff(midiPitch, force = false) {
     const keyData = this.keyMeshes[midiPitch];

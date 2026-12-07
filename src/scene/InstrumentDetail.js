@@ -43,32 +43,67 @@ export class InstrumentDetail {
   }
 }
 
-// Dispose resources owned by an unassigned instrument, preserving any shared
-// geometry/material/texture still referenced by the remaining scene.
-export function releaseInstrument(instrument, scene) {
+// Remove the entire outgoing set first, then check the remaining scene once.
+// A material or texture can be shared by multiple models or the stage.
+export function releaseInstruments(instruments, scene) {
+  if (!instruments.length) return;
   const geometries = new Set();
   const materials = new Set();
   const textures = new Set();
-  const collect = (root, remove = false) => root.traverse(object => {
-    const operation = remove ? 'delete' : 'add';
-    if (object.geometry) geometries[operation](object.geometry);
-    const mats = Array.isArray(object.material) ? object.material : [object.material];
-    mats.filter(Boolean).forEach(material => {
-      materials[operation](material);
-      Object.values(material).forEach(value => {
-        if (value?.isTexture) textures[operation](value);
-      });
-    });
+  const retainedMaterials = new Set();
+  const targets = new Set();
+
+  const visit = (root, retained) => root.traverse(object => {
+    if (!retained) {
+      targets.add(object);
+      targets.add(object.position);
+      targets.add(object.rotation);
+      targets.add(object.scale);
+      targets.add(object.quaternion);
+    }
+    if (object.geometry) {
+      if (retained) geometries.delete(object.geometry);
+      else geometries.add(object.geometry);
+    }
+    if (!object.material) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!material) continue;
+      if (retained) {
+        if (retainedMaterials.has(material)) continue;
+        retainedMaterials.add(material);
+        materials.delete(material);
+      } else {
+        if (materials.has(material)) continue;
+        materials.add(material);
+      }
+      for (const value of Object.values(material)) {
+        if (!value?.isTexture) continue;
+        if (retained) textures.delete(value);
+        else textures.add(value);
+      }
+    }
   });
-  instrument.group.traverse(object => {
-    gsap.killTweensOf([object, object.position, object.rotation, object.scale, object.quaternion]);
-    const mats = Array.isArray(object.material) ? object.material : [object.material];
-    mats.filter(Boolean).forEach(material => gsap.killTweensOf([material, material.color, material.emissive].filter(Boolean)));
-  });
-  gsap.killTweensOf(instrument);
-  instrument.group.removeFromParent();
-  collect(instrument.group);
-  collect(scene, true);
+
+  for (const instrument of instruments) {
+    targets.add(instrument);
+    instrument.group.removeFromParent();
+    visit(instrument.group, false);
+  }
+  visit(scene, true);
+  for (const material of materials) {
+    targets.add(material);
+    if (material.color) targets.add(material.color);
+    if (material.emissive) targets.add(material.emissive);
+  }
+  // Inspect each tween once, including delayed tweens that haven't started.
+  // A tween shared with a retained model must keep animating that model.
+  for (const tween of gsap.globalTimeline.getChildren(true, true, false)) {
+    const animated = tween.targets();
+    const removed = animated.filter(target => targets.has(target));
+    if (!removed.length) continue;
+    if (removed.length === animated.length) tween.kill();
+    else tween.kill(removed);
+  }
   geometries.forEach(resource => resource.dispose());
   materials.forEach(resource => resource.dispose());
   textures.forEach(resource => resource.dispose());

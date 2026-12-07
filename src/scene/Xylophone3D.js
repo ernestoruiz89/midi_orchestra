@@ -896,6 +896,18 @@ export class Xylophone3D {
     }
   }
 
+  reset() {
+    this.preparedStrikes.clear();
+    for (const mallet of this.malletPool) {
+      clearTimeout(mallet.idleTimeout);
+      mallet.idleTimeout = null;
+      gsap.killTweensOf([mallet.pivot.position, mallet.pivot.rotation]);
+      mallet.isBusy = false;
+      mallet.currentMidi = null;
+      mallet.pivot.visible = false;
+    }
+  }
+
   onNoteOff(midiPitch) {}
 
   update(delta) {

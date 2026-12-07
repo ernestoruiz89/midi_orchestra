@@ -18,8 +18,12 @@ const INSTRUMENT_SHOW_AFTER_SECONDS = 2;
 // MIDI audio must use its own timer or every event accumulated in the hidden
 // interval will fire in one noisy burst when the tab becomes visible again.
 const AUDIO_TIMER_INTERVAL_MS = 25;
+const AUDIO_LOOKAHEAD_SECONDS = 0.15;
 const MAX_AUDIO_CATCH_UP_SECONDS = 0.2;
 const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
+// Modulation, volume, pan, expression, pedals and effects sends are absolute
+// values. Bank selection, RPN/NRPN and relative commands must stay in order.
+const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 
 export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
@@ -135,7 +139,10 @@ export class MidiPlayer {
 
     // Pre-processed unified note event list
     this.events = [];
-    this.activeNoteEvents = new Set();
+    this._activeInstruments = [];
+    this._controllerEvents = [];
+    this._playRequest = 0;
+    this.onResetVisuals = null;
     this.trackInfos = [];
     this.totalNoteCount = 0;
     this.instrumentVisibilityWindows = new Map();
@@ -631,52 +638,11 @@ export class MidiPlayer {
   }
 
   getActiveInstruments() {
-    const list = new Set(this.trackInfos.map(t => t.instanceId).filter(Boolean));
-    const hasCabasaNote = this.events.some(e => (e.instrument === 'drums' && e.midi === 69) || e.instrument === 'cabasa');
-    if (hasCabasaNote) {
-      list.add('cabasa');
-    }
-    const hasCongasNote = this.events.some(e => (e.instrument === 'drums' && e.midi >= 60 && e.midi <= 64) || e.instrument === 'congas');
-    if (hasCongasNote) {
-      list.add('congas');
-    }
-    const hasTimbalesNote = this.events.some(e => (e.instrument === 'drums' && (e.midi >= 65 && e.midi <= 68)) || e.instrument === 'timbales');
-    if (hasTimbalesNote) {
-      list.add('timbales');
-    }
-    const hasCowbellNote = this.events.some(e => (e.instrument === 'drums' && e.midi === 56) || e.instrument === 'cowbell');
-    if (hasCowbellNote) {
-      list.add('cowbell');
-    }
-    const hasTambourineNote = this.events.some(e => (e.instrument === 'drums' && e.midi === 54) || e.instrument === 'tambourine');
-    if (hasTambourineNote) {
-      list.add('tambourine');
-    }
-    const hasMaracasNote = this.events.some(e => (e.instrument === 'drums' && e.midi === 70) || e.instrument === 'maracas');
-    if (hasMaracasNote) {
-      list.add('maracas');
-    }
-    const hasWhistleNote = this.events.some(e => (e.instrument === 'drums' && (e.midi === 71 || e.midi === 72)) || e.instrument === 'whistle');
-    if (hasWhistleNote) {
-      list.add('whistle');
-    }
-    const hasGuiroNote = this.events.some(e => (e.instrument === 'drums' && (e.midi === 73 || e.midi === 74)) || e.instrument === 'guiro');
-    if (hasGuiroNote) {
-      list.add('guiro');
-    }
-    const hasTriangleNote = this.events.some(e => (e.instrument === 'drums' && (e.midi === 80 || e.midi === 81)) || e.instrument === 'triangle');
-    if (hasTriangleNote) {
-      list.add('triangle');
-    }
-    const hasClapNote = this.events.some(e => (e.instrument === 'drums' && e.midi === 39) || e.instrument === 'clap');
-    if (hasClapNote) {
-      list.add('clap');
-    }
-    return Array.from(list);
+    return this._activeInstruments.slice();
   }
 
   hasCowbell() {
-    return this.events.some(e => (e.instrument === 'drums' && e.midi === 56) || e.instrument === 'cowbell');
+    return this._activeInstruments.includes('cowbell');
   }
 
   /**
@@ -686,8 +652,10 @@ export class MidiPlayer {
    */
   _rebuildInstrumentVisibilityWindows() {
     const notesByInstance = new Map();
+    this._controllerEvents = [];
 
     this.events.forEach(event => {
+      if (event.type === 'cc' || event.type === 'pitchBend') this._controllerEvents.push(event);
       if (event.type !== 'on') return;
       const instanceId = event.instanceId || event.instrument;
       if (!instanceId) return;
@@ -768,6 +736,13 @@ export class MidiPlayer {
       }
     });
 
+    // Track assignments and extra percussion only change when rebuilding a song.
+    const active = new Set(this.trackInfos.map(track => track.instanceId).filter(Boolean));
+    for (const id of ['cabasa', 'congas', 'timbales', 'cowbell', 'tambourine',
+      'maracas', 'whistle', 'guiro', 'triangle', 'clap']) {
+      if (notesByInstance.has(id)) active.add(id);
+    }
+    this._activeInstruments = Array.from(active);
     this.instrumentVisibilityWindows = new Map();
     notesByInstance.forEach((notes, instanceId) => {
       notes.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -802,7 +777,7 @@ export class MidiPlayer {
   getVisibleInstruments(time = this.currentTime) {
     if (this.alwaysShowInstruments) return this.getActiveInstruments();
 
-    return this.getActiveInstruments().filter(instanceId => {
+    return this._activeInstruments.filter(instanceId => {
       const windows = this.instrumentVisibilityWindows.get(instanceId) || [];
       return windows.some(window => time >= window.start && time <= window.end);
     });
@@ -814,8 +789,9 @@ export class MidiPlayer {
   }
 
   _emitVisibleInstruments(time = this.currentTime, force = false) {
+    if (!force && this.alwaysShowInstruments && this.lastVisibleInstrumentSignature !== null) return;
     const visible = this.getVisibleInstruments(time);
-    const signature = [...visible].sort().join('|');
+    const signature = visible.join('|');
     if (!force && signature === this.lastVisibleInstrumentSignature) return;
 
     this.lastVisibleInstrumentSignature = signature;
@@ -828,6 +804,7 @@ export class MidiPlayer {
     if (!VALID_3D_INSTRUMENTS.has(newInstrument)) return;
     const trackInfo = this.trackInfos.find(t => t.index === trackIndex);
     if (trackInfo) {
+      const oldChannel = trackInfo.channel;
       this.trackInstrumentOverrides ??= {};
       this.trackInstrumentOverrides[trackIndex] = newInstrument;
       trackInfo.instrument = newInstrument;
@@ -853,8 +830,9 @@ export class MidiPlayer {
       });
 
       // Update all events with recalculated instanceId, programNumber, channel
+      const byIndex = new Map(this.trackInfos.map(track => [track.index, track]));
       this.events.forEach(ev => {
-        const t = this.trackInfos.find(ti => ti.index === ev.trackIndex);
+        const t = byIndex.get(ev.trackIndex);
         if (t) {
           ev.instrument = t.instrument;
           ev.instanceIndex = t.instanceIndex;
@@ -866,9 +844,18 @@ export class MidiPlayer {
 
       this._rebuildInstrumentVisibilityWindows();
 
+      // Refill pending notes with the new instrument. Only a channel move
+      // needs a stop, because its old notes would never receive Note Off.
+      const moved = this.isPlaying && oldChannel !== trackInfo.channel;
+      if (moved) this.pause();
+      else if (this.isPlaying && this._audioClock) {
+        this.soundEngine.cancelScheduledMidi();
+        this.audioProcessedTime = Math.min(this.audioProcessedTime, this._getPlaybackTime());
+      }
       if (this.soundEngine && typeof this.soundEngine.prepareTrackInstruments === 'function') {
         this.soundEngine.prepareTrackInstruments(this.trackInfos);
       }
+      if (this.isPlaying && this._audioClock) this._pumpAudio();
 
       if (this.onTrackUpdate) {
         this.onTrackUpdate(this.trackInfos);
@@ -877,6 +864,7 @@ export class MidiPlayer {
         this.onActiveInstrumentsChanged(this.getActiveInstruments());
       }
       this.saveSongPreset();
+      if (moved) this.play();
     }
   }
 
@@ -920,10 +908,12 @@ export class MidiPlayer {
   }
 
   async play(signal) {
-    if (this.events.length === 0) return;
+    if (this.isPlaying || this.events.length === 0 || signal?.aborted) return;
+    const request = ++this._playRequest;
 
     if (!this.soundEngine.initialized) {
       await this.soundEngine.init();
+      if (request !== this._playRequest || signal?.aborted) return;
     }
 
     // Wait for the actual GM programs used by this song. Playing immediately
@@ -932,22 +922,19 @@ export class MidiPlayer {
     if (typeof this.soundEngine.prepareTrackInstruments === 'function') {
       await this.soundEngine.prepareTrackInstruments(this.trackInfos);
     }
-    if (signal?.aborted) return;
+    if (request !== this._playRequest || signal?.aborted) return;
 
     if (this.currentTime >= this.duration) {
       this.currentTime = 0;
     }
 
-    const isResuming = this.isPaused;
-    if (!isResuming) {
-      this._syncMidiControllersAt(this.currentTime);
-    }
+    // A pause also cancels queued CC/program changes. Restore the state at
+    // the actual playhead, never the end of the lookahead window.
+    this._syncMidiControllersAt(this.currentTime, false);
 
     this.isPlaying = true;
     this.isPaused = false;
-    this.lastFrameTime = performance.now();
-    this.playbackAnchorTime = this.lastFrameTime;
-    this.playbackAnchorSongTime = this.currentTime;
+    this._anchorPlayback(this.currentTime);
     this.audioProcessedTime = this.currentTime - 0.000001;
     this.visualProcessedTime = this.currentTime - 0.000001;
 
@@ -959,7 +946,9 @@ export class MidiPlayer {
   }
 
   pause() {
+    this._playRequest++;
     if (!this.isPlaying) return;
+    this.currentTime = this._getPlaybackTime();
     this.isPlaying = false;
     this.isPaused = true;
     this._cancelLoop();
@@ -972,6 +961,7 @@ export class MidiPlayer {
   }
 
   stop() {
+    this._playRequest++;
     this.isPlaying = false;
     this.isPaused = false;
     this.currentTime = 0;
@@ -995,12 +985,13 @@ export class MidiPlayer {
 
     if (wasPlaying) {
       this.pause();
+    } else {
+      this.soundEngine.stopAll();
+      this._releaseAllVisuals();
     }
 
-    this.soundEngine.stopAll();
-    this._releaseAllVisuals();
     this.currentTime = clampedTime;
-    this._syncMidiControllersAt(clampedTime);
+    if (!wasPlaying) this._syncMidiControllersAt(clampedTime);
     this._emitVisibleInstruments(clampedTime, true);
     this._updateKaraoke(clampedTime);
 
@@ -1013,15 +1004,13 @@ export class MidiPlayer {
   }
 
   setPlaybackRate(rate) {
-    if (this.isPlaying) {
-      const now = performance.now();
-      this.currentTime = this._getPlaybackTime(now);
-      this.playbackAnchorTime = now;
-      this.playbackAnchorSongTime = this.currentTime;
-      this.audioProcessedTime = this.currentTime;
-      this.visualProcessedTime = this.currentTime;
-    }
+    const songTime = this._getPlaybackTime();
     this.playbackRate = Math.max(0.25, Math.min(3.0, rate));
+    if (!this.isPlaying) return;
+    if (this._audioClock) this.soundEngine.cancelScheduledMidi();
+    this.audioProcessedTime = Math.min(songTime, this.audioProcessedTime);
+    this._anchorPlayback(songTime);
+    this._pumpAudio();
   }
 
   setLooping(isLooping) {
@@ -1031,6 +1020,7 @@ export class MidiPlayer {
   _startLoop() {
     this._cancelLoop();
     this._startAudioTimer();
+    if (!this.isPlaying) return;
 
     const loop = (now) => {
       if (!this.isPlaying) return;
@@ -1074,7 +1064,6 @@ export class MidiPlayer {
       if (this.currentTime >= this.duration) {
         if (this.isLooping) {
           this.seek(0);
-          this.play();
           return;
         } else {
           this.stop();
@@ -1090,75 +1079,91 @@ export class MidiPlayer {
   }
 
   _cancelLoop() {
-    if (this.rafId) {
+    if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    if (this.audioTimerId) {
+    if (this.audioTimerId !== null) {
       clearInterval(this.audioTimerId);
       this.audioTimerId = null;
     }
   }
 
+  _anchorPlayback(songTime) {
+    this._audioClock = this.soundEngine.getMidiClock?.() ?? null;
+    this.playbackAnchorTime = this._audioClock?.currentTime ?? performance.now() / 1000;
+    this.playbackAnchorSongTime = songTime;
+  }
+
   _getPlaybackTime(now = performance.now()) {
     if (!this.isPlaying) return this.currentTime;
-    const elapsed = Math.max(0, now - this.playbackAnchorTime) / 1000;
+    const elapsed = Math.max(0, (this._audioClock?.currentTime ?? now / 1000) - this.playbackAnchorTime);
     return Math.min(this.duration, this.playbackAnchorSongTime + elapsed * this.playbackRate);
   }
 
   _startAudioTimer() {
-    const tick = () => {
-      if (!this.isPlaying) return;
-
-      const songTime = this._getPlaybackTime();
-      const elapsed = songTime - this.audioProcessedTime;
-
-      if (elapsed > MAX_AUDIO_CATCH_UP_SECONDS) {
-        // A heavily throttled or sleeping browser must never replay its entire
-        // backlog. Reconstruct MIDI controller state and continue from "now".
-        this.soundEngine.stopAll();
-        this._syncMidiControllersAt(songTime);
-        this.audioProcessedTime = songTime;
-      } else if (elapsed >= 0) {
-        this._processEventsWindow(this.audioProcessedTime, songTime, {
-          audio: true,
-          visual: false
-        });
-        this.audioProcessedTime = songTime;
-      }
-
-      // Keep transport state accurate while rendering is suspended.
-      this.currentTime = songTime;
-      if (songTime >= this.duration) {
-        if (this.isLooping) {
-          this.seek(0);
-        } else {
-          this.stop();
-        }
-      }
-    };
-
-    tick();
-    this.audioTimerId = setInterval(tick, AUDIO_TIMER_INTERVAL_MS);
+    this._pumpAudio();
+    if (this.isPlaying) {
+      this.audioTimerId = setInterval(() => this._pumpAudio(), AUDIO_TIMER_INTERVAL_MS);
+    }
   }
 
-  _processEventsWindow(startTime, endTime, { audio = true, visual = true } = {}) {
-    for (let i = 0; i < this.events.length; i++) {
-      const ev = this.events[i];
+  _pumpAudio() {
+    if (!this.isPlaying) return;
+    const songTime = this._getPlaybackTime();
+    this.currentTime = songTime;
+    if ((this.soundEngine.getMidiClock?.() ?? null) !== this._audioClock) {
+      // The output was switched between Web MIDI and the internal synth.
+      this._anchorPlayback(songTime);
+      this.audioProcessedTime = songTime;
+      this._syncMidiControllersAt(songTime);
+    }
+    if (songTime - this.audioProcessedTime > MAX_AUDIO_CATCH_UP_SECONDS * this.playbackRate) {
+      // Don't play a burst of stale notes after a long browser suspension.
+      this.soundEngine.stopAll();
+      this._syncMidiControllersAt(songTime);
+      this.audioProcessedTime = songTime;
+    }
+    // Only the worklet accepts timestamps and can cancel future notes. Keep
+    // hardware MIDI and fallback instruments on their immediate path.
+    const end = this._audioClock
+      ? Math.min(this.duration, songTime + AUDIO_LOOKAHEAD_SECONDS * this.playbackRate)
+      : songTime;
+    if (end > this.audioProcessedTime) {
+      this._processEventsWindow(this.audioProcessedTime, end, {
+        audio: true, visual: false, scheduled: Boolean(this._audioClock)
+      });
+      this.audioProcessedTime = end;
+    }
+    if (songTime >= this.duration) {
+      if (this.isLooping) this.seek(0);
+      else this.stop();
+    }
+  }
 
-      // Optimization: events are sorted by time
-      // The start of a window is exclusive so adjacent timer ticks cannot
-      // trigger the same MIDI event twice.
-      if (ev.time <= startTime) continue;
+  _processEventsWindow(startTime, endTime, { audio = true, visual = true, scheduled = false } = {}) {
+    // Find the first event in (startTime, endTime], including ties only once.
+    let first = 0;
+    let last = this.events.length;
+    while (first < last) {
+      const mid = (first + last) >>> 1;
+      if (this.events[mid].time <= startTime) first = mid + 1;
+      else last = mid;
+    }
+    for (let i = first; i < this.events.length; i++) {
+      const ev = this.events[i];
       if (ev.time > endTime) break;
+      const when = scheduled
+        ? this.playbackAnchorTime + (ev.time - this.playbackAnchorSongTime) / this.playbackRate
+        : undefined;
 
       if (ev.type === 'cc') {
-        if (audio) this.soundEngine.applyMidiControlChange(ev.channel, ev.controller, ev.value);
+        if (audio) this.soundEngine.applyMidiControlChange(ev.channel, ev.controller, ev.value, when);
         if (visual && this.onControlChange) {
           this.onControlChange(ev.channel, ev.controller, ev.value, ev.instrument);
         }
       } else if (ev.type === 'pitchBend') {
-        if (audio) this.soundEngine.applyMidiPitchBend(ev.channel, ev.value);
+        if (audio) this.soundEngine.applyMidiPitchBend(ev.channel, ev.value, when);
       } else if (ev.type === 'prepare') {
         // A preparatory drumstick motion is deliberately visual-only.
         if (visual && this.onNotePrepare) {
@@ -1197,13 +1202,13 @@ export class MidiPlayer {
         }
 
         // Trigger Audio with exact General MIDI Program and Channel routing
-        const noteParam = ev.instrument === 'drums' ? ev.midi : ev.name;
+        const noteParam = scheduled || ev.instrument === 'drums' ? ev.midi : ev.name;
         if (audio) {
           this.soundEngine.triggerNoteOn(
             ev.instrument,
             noteParam,
             ev.velocity,
-            undefined,
+            when,
             ev.programNumber,
             ev.channel,
             ev.instanceId
@@ -1282,12 +1287,12 @@ export class MidiPlayer {
         }
       } else if (ev.type === 'off') {
         // Release Audio
-        const noteParamOff = ev.instrument === 'drums' ? ev.midi : ev.name;
+        const noteParamOff = scheduled || ev.instrument === 'drums' ? ev.midi : ev.name;
         if (audio) {
           this.soundEngine.triggerNoteOff(
             ev.instrument,
             noteParamOff,
-            undefined,
+            when,
             ev.programNumber,
             ev.channel,
             ev.instanceId
@@ -1336,7 +1341,7 @@ export class MidiPlayer {
    * of a song. Without this, seeking past a CC 7/11 event made the next notes
    * ignore the mix embedded in the MIDI file.
    */
-  _syncMidiControllersAt(time) {
+  _syncMidiControllersAt(time, includeBoundary = true) {
     if (!this.soundEngine || typeof this.soundEngine.resetMidiChannelState !== 'function') return;
 
     this.soundEngine.resetMidiChannelState();
@@ -1353,32 +1358,31 @@ export class MidiPlayer {
       }
     });
 
-    this.events.forEach(event => {
-      if (event.time > time) return;
+    // Replaying thousands of intermediate pitch bends on resume can stall
+    // the audio thread. Retain the last absolute value at its original place
+    // relative to other commands (including Reset All Controllers).
+    const pending = new Map();
+    for (const event of this._controllerEvents) {
+      if (event.time > time || (!includeBoundary && event.time === time)) break;
+      const key = event.type === 'pitchBend' ? event.channel * 129 + 128
+        : ABSOLUTE_CONTROLLERS.has(event.controller) ? event.channel * 129 + event.controller
+        : event;
+      pending.delete(key);
+      pending.set(key, event);
+    }
+    for (const event of pending.values()) {
       if (event.type === 'cc') {
         this.soundEngine.applyMidiControlChange(event.channel, event.controller, event.value);
       } else if (event.type === 'pitchBend') {
         this.soundEngine.applyMidiPitchBend(event.channel, event.value);
       }
-    });
+    }
   }
 
   _releaseAllVisuals() {
-    if (this.onNoteOff) {
-      const allInsts = [
-        'piano', 'drums', 'guitar', 'bass', 'doubleBass', 'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
-        'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
-        'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap',
-        'acousticGuitar', 'piano_2', 'piano_3', 'piano_4', 'guitar_2', 'guitar_3', 'guitar_4',
-        'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4',
-        'bass_2', 'doubleBass_2', 'trumpet_2', 'frenchHorn_2', 'sax_2', 'clarinet_2', 'violin_2', 'cello_2', 'flute_2', 'xylophone_2',
-        'synth_2', 'synth_3', 'synth_4', 'cabasa_2'
-      ];
-      for (let note = 21; note <= 108; note++) {
-        allInsts.forEach(inst => this.onNoteOff(inst, note, '', true, inst, 0));
-      }
-      this.onNoteOff('drums', 0, 'all', true, 'drums', 0);
-    }
+    for (const id in this.instrumentActivity) this.instrumentActivity[id] = 0;
+    this.onActivityUpdate?.(this.instrumentActivity);
+    this.onResetVisuals?.();
   }
 
   _updateKaraoke(time = this.currentTime) {
