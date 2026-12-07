@@ -4,6 +4,15 @@
  */
 export const translations = {
   en: {
+    search: {
+      title: 'Search MIDI', placeholder: 'Song, artist or composer', all: 'All sources',
+      previous: 'Previous', next: 'Next', play: 'Play', retry: 'Retry',
+      loading: 'Searching…', playing: 'Loading…',
+      count: (start, end, total) => `${start}–${end} of ${total.toLocaleString('en')} results`,
+      empty: 'No matches. Try another title, artist or source.',
+      error: 'Could not load the catalog.',
+      unavailable: 'Could not play this file.', openSource: 'Open original page'
+    },
     quality: {
       title: 'Graphics quality', close: 'Close',
       label: 'Choose the quality for your phone',
@@ -53,7 +62,7 @@ export const translations = {
       urlLabel: 'MIDI file URL',
       clearUrl: 'Clear URL',
       loadUrl: 'Load URL',
-      urlHint: 'The file host must allow browser access (CORS). URL-loaded MIDI files can be shared.'
+      urlHint: 'Use a direct link to a public MIDI file up to 10 MB. You can share the song once loaded.'
     },
     dropzone: {
       title: 'Drop your MIDI file here',
@@ -250,7 +259,7 @@ export const translations = {
       fileLoaded: (count) => `✅ File loaded (${count} tracks)`,
       fileError: '❌ Error processing MIDI file',
       urlInvalid: '⚠️ Enter a valid http:// or https:// MIDI URL',
-      urlError: '❌ Could not load this MIDI URL. Check the link and CORS permission.',
+      urlError: '❌ Could not load the MIDI. Check that the link opens a public MIDI file.',
       trackAssigned: (track, inst) => `Track "${track}" assigned to ${inst}`,
       songRestarted: '⏮️ Restarted to beginning',
       cameraShortcut: (slot, instrument) => `📷 Camera ${slot}: ${instrument}`,
@@ -320,6 +329,15 @@ export const translations = {
   },
 
   es: {
+    search: {
+      title: 'Buscar MIDI', placeholder: 'Canción, artista o compositor', all: 'Todas las fuentes',
+      previous: 'Anterior', next: 'Siguiente', play: 'Reproducir', retry: 'Reintentar',
+      loading: 'Buscando…', playing: 'Cargando…',
+      count: (start, end, total) => `${start}–${end} de ${total.toLocaleString('es-NI')} resultados`,
+      empty: 'Sin resultados. Prueba con otro título, artista o fuente.',
+      error: 'No se pudo cargar el catálogo.',
+      unavailable: 'No se pudo reproducir este archivo.', openSource: 'Abrir página original'
+    },
     quality: {
       title: 'Calidad gráfica', close: 'Cerrar',
       label: 'Elige la calidad para tu celular',
@@ -369,7 +387,7 @@ export const translations = {
       urlLabel: 'URL del archivo MIDI',
       clearUrl: 'Limpiar URL',
       loadUrl: 'Cargar URL',
-      urlHint: 'El servidor del archivo debe permitir el acceso desde el navegador (CORS). Los MIDI cargados por URL se pueden compartir.'
+      urlHint: 'Usa un enlace directo a un archivo MIDI público de hasta 10 MB. Podrás compartir la canción una vez cargada.'
     },
     dropzone: {
       title: 'Suelta tu archivo MIDI aquí',
@@ -566,7 +584,7 @@ export const translations = {
       fileLoaded: (count) => `✅ Archivo cargado (${count} pistas)`,
       fileError: '❌ Error al procesar el archivo MIDI',
       urlInvalid: '⚠️ Ingresa una URL MIDI válida con http:// o https://',
-      urlError: '❌ No se pudo cargar esta URL MIDI. Revisa el enlace y el permiso CORS.',
+      urlError: '❌ No se pudo cargar el MIDI. Verifica que el enlace abra un archivo MIDI público.',
       trackAssigned: (track, inst) => `Pista "${track}" asignada a ${inst}`,
       songRestarted: '⏮️ Reiniciada al inicio',
       cameraShortcut: (slot, instrument) => `📷 Cámara ${slot}: ${instrument}`,

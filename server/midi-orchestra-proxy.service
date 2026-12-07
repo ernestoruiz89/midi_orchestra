@@ -10,6 +10,9 @@ Group=www-data
 Environment=HOST=127.0.0.1
 Environment=PORT=8787
 Environment=CACHE_DIR=/var/cache/midi-orchestra-proxy
+StateDirectory=midi-orchestra
+StateDirectoryMode=0750
+Environment=MIDI_LIBRARY_DIR=/var/lib/midi-orchestra/library
 ExecStart=/usr/local/bin/node /var/www/midi.appnica.com/repository/server/midi-proxy.cjs
 Restart=on-failure
 RestartSec=3

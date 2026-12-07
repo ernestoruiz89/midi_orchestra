@@ -8,11 +8,15 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { Transform, pipeline } = require('node:stream');
 const { promisify } = require('node:util');
+const { search, catalogPlayback } = require('./midi-search.cjs');
+const { libraryPath, validMidi } = require('./midi-library.cjs');
 
 const streamPipeline = promisify(pipeline);
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 8787);
-const cacheDir = process.env.CACHE_DIR || '/var/cache/midi-orchestra-proxy';
+const cacheDir = process.env.CACHE_DIR || (require.main === module
+  ? '/var/cache/midi-orchestra-proxy'
+  : path.join(__dirname, '../node_modules/.cache/midi-orchestra-proxy'));
 const maxBytes = 10 * 1024 * 1024;
 const maxUrlLength = 2048;
 const cacheLifetimeMs = 2 * 60 * 60 * 1000;
@@ -63,7 +67,7 @@ async function getRemoteResponse(url, redirectsRemaining = 3) {
     path: `${url.pathname}${url.search}`,
     method: 'GET',
     headers: {
-      'User-Agent': 'MIDI-Orchestra-Proxy/1.0',
+      'User-Agent': 'MIDI-Orchestra-Proxy/1.0 (https://github.com/ernestoruiz89/midi_orchestra)',
       'Accept': 'audio/midi,audio/sp-midi,application/octet-stream;q=0.9,*/*;q=0.1'
     },
     servername: url.hostname,
@@ -135,28 +139,38 @@ async function getCachedEntry(url) {
   return null;
 }
 
-async function downloadToCache(url) {
-  const existing = await getCachedEntry(url);
-  if (existing) return existing;
-
-  const paths = cachePaths(url);
-  const temporaryFile = `${paths.midi}.${process.pid}.${crypto.randomUUID()}.part`;
+async function downloadMidi(url, temporaryFile) {
+  const response = await getRemoteResponse(new URL(url));
   let received = 0;
-  let signature = Buffer.alloc(0);
+  const guard = new Transform({
+    transform(chunk, _encoding, callback) {
+      received += chunk.length;
+      if (received > maxBytes) return callback(new Error('The MIDI file exceeds the 10 MB limit.'));
+      callback(null, chunk);
+    }
+  });
+  await streamPipeline(response, guard, fs.createWriteStream(temporaryFile, { flags: 'wx', mode: 0o640 }));
+}
+
+async function loadMidi(url, song) {
+  const paths = song ? { midi: libraryPath(song) } : cachePaths(url);
+  if (song && await validMidi(paths.midi, maxBytes)) return { ...paths, library: 'HIT' };
+  const existing = await getCachedEntry(url);
+  if (!song && existing) return existing;
+
+  // A catalog file survives cache cleanup, server restarts and deployments.
+  if (song) await fsp.mkdir(path.dirname(paths.midi), { recursive: true, mode: 0o750 });
+  const temporaryFile = path.join(path.dirname(paths.midi), crypto.randomUUID() + '.part');
   try {
-    const response = await getRemoteResponse(new URL(url));
-    const guard = new Transform({
-      transform(chunk, _encoding, callback) {
-        received += chunk.length;
-        if (received > maxBytes) return callback(new Error('The MIDI file exceeds the 10 MB limit.'));
-        if (signature.length < 4) signature = Buffer.concat([signature, chunk]).subarray(0, 4);
-        callback(null, chunk);
-      }
-    });
-    await streamPipeline(response, guard, fs.createWriteStream(temporaryFile, { flags: 'wx', mode: 0o640 }));
-    if (signature.toString('ascii') !== 'MThd') throw new Error('The downloaded file is not a Standard MIDI or Karaoke file.');
+    if (existing && await validMidi(existing.midi, maxBytes)) {
+      await fsp.copyFile(existing.midi, temporaryFile, fs.constants.COPYFILE_EXCL);
+    } else {
+      await downloadMidi(url, temporaryFile);
+    }
+    if (!await validMidi(temporaryFile, maxBytes)) throw new Error('The downloaded file is not a Standard MIDI or Karaoke file.');
 
     await fsp.rename(temporaryFile, paths.midi);
+    if (song) return { ...paths, library: 'STORED' };
     await fsp.writeFile(paths.metadata, JSON.stringify({
       url,
       createdAt: Date.now(),
@@ -169,13 +183,12 @@ async function downloadToCache(url) {
   }
 }
 
-async function getOrDownload(url) {
-  const cached = await getCachedEntry(url);
-  if (cached) return cached;
-  if (!inflight.has(url)) {
-    inflight.set(url, downloadToCache(url).finally(() => inflight.delete(url)));
+async function getOrDownload(url, song) {
+  const key = song ? 'catalog:' + song.url : url;
+  if (!inflight.has(key)) {
+    inflight.set(key, loadMidi(url, song).finally(() => inflight.delete(key)));
   }
-  return inflight.get(url);
+  return inflight.get(key);
 }
 
 async function cleanExpiredCache() {
@@ -206,9 +219,22 @@ function sendError(response, status, message) {
   response.end(JSON.stringify({ error: message }));
 }
 
-const server = http.createServer(async (request, response) => {
+async function handleRequest(request, response) {
   if (request.method !== 'GET' || !request.url) return sendError(response, 404, 'Not found.');
-  const requestUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
+  const requestUrl = new URL(request.url, 'http://localhost');
+  if (requestUrl.pathname === '/midi-search') {
+    try {
+      const results = search(requestUrl.searchParams);
+      response.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'private, max-age=300'
+      });
+      return response.end(JSON.stringify(results));
+    } catch (error) {
+      console.error('MIDI search error:', error.message);
+      return sendError(response, 503, 'MIDI catalog unavailable.');
+    }
+  }
   if (requestUrl.pathname !== '/midi-proxy') return sendError(response, 404, 'Not found.');
 
   const remoteUrl = requestUrl.searchParams.get('url');
@@ -224,28 +250,35 @@ const server = http.createServer(async (request, response) => {
   }
 
   try {
-    const cached = await getOrDownload(parsedUrl.toString());
+    const entry = catalogPlayback(parsedUrl.href);
+    const cached = await getOrDownload(entry?.url || parsedUrl.href, entry?.song);
     const stat = await fsp.stat(cached.midi);
     response.writeHead(200, {
       'Content-Type': 'audio/sp-midi',
+      ...(entry && { 'X-MIDI-Title': encodeURIComponent(entry.song.title), 'X-MIDI-Library': cached.library }),
       'Content-Length': stat.size,
       'Cache-Control': 'private, max-age=3600',
       'X-MIDI-Orchestra-Proxy': '1'
     });
-    fs.createReadStream(cached.midi).pipe(response);
+    await streamPipeline(fs.createReadStream(cached.midi), response);
   } catch (error) {
     console.error('MIDI proxy error:', error.message);
-    sendError(response, 422, error.message || 'Unable to download this MIDI file.');
+    if (!response.headersSent && !response.destroyed) sendError(response, 422, 'Unable to download this MIDI file.');
   }
-});
-
-async function start() {
-  await cleanExpiredCache();
-  setInterval(() => cleanExpiredCache().catch(error => console.error('Cache cleanup error:', error.message)), 60 * 60 * 1000).unref();
-  server.listen(port, host, () => console.log(`MIDI proxy listening on http://${host}:${port}`));
 }
 
-start().catch(error => {
-  console.error(error);
-  process.exit(1);
-});
+async function prepareCache() {
+  await cleanExpiredCache();
+  return setInterval(() => cleanExpiredCache().catch(error => console.error('Cache cleanup error:', error.message)), 60 * 60 * 1000).unref();
+}
+
+if (require.main === module) {
+  prepareCache().then(() => {
+    http.createServer(handleRequest).listen(port, host, () => console.log('MIDI proxy listening on', host, port));
+  }).catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
+}
+
+module.exports = { handleRequest, prepareCache };

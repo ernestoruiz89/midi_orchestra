@@ -9,6 +9,7 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Mixer with per-instrument volume, mute, and solo controls.
 - General MIDI playback through GeneralUser GS, including program, volume, expression, pan, and pitch-bend MIDI controls.
 - Internal Web Audio output or browser-available MIDI devices.
+- Search by title, artist, game, or composer and play results from six MIDI libraries.
 
 ## Saved mixes
 
@@ -30,6 +31,21 @@ To create a production build:
 ```bash
 npm run build
 ```
+
+## MIDI catalog
+
+**Search MIDI** next to **Demo Songs** searches the metadata in `server/catalog/`. Searching never downloads music. The first playback saves the selected file in the server library. Subsequent plays and shared links reuse that copy across visitors, restarts, and deployments. Open the source link on a result to check credits and usage terms.
+
+The library is organized by source and artist (game for VGMusic). A short identifier keeps different versions of a title separate. The default path is `~/.midi-orchestra/library/` in development and `/var/lib/midi-orchestra/library/` with the bundled systemd service. Set `MIDI_LIBRARY_DIR` to override it. Only URLs in the installed catalog qualify for permanent storage. Other public MIDI URLs use a separate two-hour cache.
+
+- [Mutopia](https://www.mutopiaproject.org/), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:MIDI_files), and [Midisaya](https://github.com/wachin/midisaya-backup) provide individual scores, recordings, and arrangements.
+- [midicn-lib](https://github.com/midicn/midi-library) contributes its open `main` catalog. Each result credits the original dataset and links to the track. See the [per-source terms](https://github.com/midicn/midi-library/blob/main/LICENSE.md).
+- Music by [Tanner Helland](https://github.com/tannerhelland/free-music) is provided unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [VGMusic](https://www.vgmusic.com/) results credit the sequencer and link to the individual HTML entry. Playback depends on the source accepting the request. The music belongs to its respective authors. See the [archive terms](https://www.vgmusic.com/information/legal.php).
+
+Vite serves both `/midi-search` and `/midi-proxy` during development and preview. Production needs `server/midi-proxy.cjs` and the routes in `server/midi-orchestra-proxy.nginx.conf` alongside the static build.
+
+Run `npm run index:midi` to refresh all catalogs, or `npm run index:midi -- midicn tanner vgmusic` to refresh specific sources. Run `node scripts/verify-midi-search.mjs` to check the search API offline. Restart the running Vite or proxy process to pick up the new files in `server/catalog/`.
 
 ## Inspiration and acknowledgments
 

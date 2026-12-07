@@ -919,7 +919,7 @@ export class MidiPlayer {
     if (wasPlaying) await this.play();
   }
 
-  async play() {
+  async play(signal) {
     if (this.events.length === 0) return;
 
     if (!this.soundEngine.initialized) {
@@ -932,6 +932,7 @@ export class MidiPlayer {
     if (typeof this.soundEngine.prepareTrackInstruments === 'function') {
       await this.soundEngine.prepareTrackInstruments(this.trackInfos);
     }
+    if (signal?.aborted) return;
 
     if (this.currentTime >= this.duration) {
       this.currentTime = 0;

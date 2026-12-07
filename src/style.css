@@ -79,6 +79,27 @@ body {
   display: flex;
   align-items: center;
   gap: 24px;
+  min-width: 0;
+}
+
+.app-header .current-track-badge,
+.app-header .track-meta {
+  min-width: 0;
+}
+
+.header-right .btn,
+.track-bpm {
+  white-space: nowrap;
+}
+
+@media (min-width: 901px) and (max-width: 1190px) {
+  .header-right .btn:not(.btn-icon-only) {
+    padding: 8px 10px;
+  }
+  .header-left .logo-text,
+  .header-right .btn:not(.lang-toggle-btn) .btn-icon {
+    display: none;
+  }
 }
 
 .logo {
@@ -167,6 +188,163 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* MIDI catalog */
+#midi-search {
+  margin: auto;
+  color: var(--text-primary);
+  background: rgba(18, 18, 26, .97);
+  height: min(670px, 88dvh);
+  max-height: calc(100dvh - 24px);
+  width: min(720px, calc(100vw - 24px));
+  color-scheme: dark;
+}
+
+#midi-search:not([open]), .search-pages[hidden] {
+  display: none;
+}
+
+#midi-search::backdrop {
+  background: rgba(0, 0, 0, .65);
+  backdrop-filter: blur(8px);
+}
+
+.search-fields, .search-pages {
+  display: flex;
+  gap: 10px;
+  padding: 16px 24px 0;
+}
+
+.search-fields input, .search-fields select {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: #22222d;
+  font: inherit;
+  font-size: .92rem;
+  color: inherit;
+}
+
+.search-fields input {
+  flex: 1;
+  user-select: text;
+}
+
+#midi-search :focus-visible, #btn-search-midi:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
+}
+
+.search-status {
+  padding: 12px 24px;
+  font-size: .85rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.search-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  scrollbar-color: #464655 transparent;
+  scrollbar-width: thin;
+}
+
+.search-results li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 24px;
+  border-top: 1px solid var(--panel-border);
+  font-size: .77rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.search-results li:hover {
+  background: rgba(255,255,255,.035);
+}
+
+.search-results li div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.search-results strong, .search-results span {
+  display: block;
+}
+
+.search-results strong {
+  font-size: .97rem;
+  color: white;
+}
+
+.search-results span {
+  font-size: .84rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.search-results a, .search-status a {
+  text-decoration: none;
+  color: var(--accent-cyan);
+}
+
+.search-results a:hover, .search-status a:hover {
+  text-decoration: underline;
+}
+
+.search-results .btn {
+  color: var(--accent-cyan);
+  background: rgba(0,240,255,.07);
+  border-color: rgba(0,240,255,.27);
+}
+
+.search-results .btn::before {
+  content: '▶';
+  font-size: .75em;
+}
+
+.search-pages {
+  border-top: 1px solid var(--panel-border);
+  justify-content: space-between;
+  padding-block: 12px;
+}
+
+.search-pages button:disabled, #midi-search [inert] button {
+  opacity: .45;
+  cursor: default;
+}
+
+@media (max-width: 600px), (max-height: 520px) {
+  #midi-search {
+    height: calc(100dvh - 24px);
+  }
+  #midi-search .modal-header, .search-status, .search-pages, .search-results li {
+    padding: 9px 14px;
+  }
+  .search-fields {
+    padding: 10px 14px 0;
+    gap: 6px;
+  }
+  .search-fields input, .search-fields select {
+    padding: 8px;
+    font-size: 1rem;
+  }
+  .search-results .btn {
+    padding: 10px;
+    font-size: .8rem;
+  }
+}
+
+@media (max-width: 550px) and (orientation: portrait) {
+  .search-fields {
+    flex-direction: column;
+  }
 }
 
 /* ==================== BUTTONS ==================== */

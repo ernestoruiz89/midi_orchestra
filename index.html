@@ -58,6 +58,11 @@
         <span data-i18n="nav.demoSongs">Demo Songs</span>
       </button>
 
+      <button id="btn-search-midi" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="midi-search" data-i18n-title="search.title">
+        <span class="btn-icon" aria-hidden="true">🔎</span>
+        <span data-i18n="search.title">Search MIDI</span>
+      </button>
+
       <button id="btn-open-midi" class="btn btn-primary" aria-haspopup="dialog" aria-controls="modal-midi-source">
         <span class="btn-icon">📁</span>
         <span data-i18n="nav.loadMidi">Load MIDI</span>
@@ -303,6 +308,31 @@
     </div>
   </div>
 
+  <dialog id="midi-search" class="modal-card glass-panel" aria-labelledby="search-title">
+    <div class="modal-header">
+      <h2 id="search-title" data-i18n="search.title">Search MIDI</h2>
+      <button class="modal-close" type="button" data-i18n-title="quality.close">&times;</button>
+    </div>
+    <div class="search-fields">
+      <input type="search" maxlength="100" autocomplete="off" autofocus aria-labelledby="search-title" />
+      <select>
+        <option value="" data-i18n="search.all">All sources</option>
+        <option value="mutopia">Mutopia</option>
+        <option value="wikimedia">Wikimedia Commons</option>
+        <option value="midisaya">Midisaya</option>
+        <option value="midicn">midicn-lib</option>
+        <option value="tanner">Tanner Helland</option>
+        <option value="vgmusic">VGMusic</option>
+      </select>
+    </div>
+    <div class="search-status" role="status"></div>
+    <ul class="search-results"></ul>
+    <footer class="search-pages">
+      <button type="button" class="btn btn-secondary" data-i18n="search.previous">Previous</button>
+      <button type="button" class="btn btn-secondary" data-i18n="search.next">Next</button>
+    </footer>
+  </dialog>
+
   <!-- MIDI Source Selector Modal -->
   <div id="modal-midi-source" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="midi-source-title">
     <div class="modal-card midi-source-card glass-panel">
@@ -328,7 +358,7 @@
             <button id="btn-clear-midi-url" class="btn btn-secondary" type="button" data-i18n="midiSource.clearUrl">Clear URL</button>
             <button class="btn btn-primary" type="submit" data-i18n="midiSource.loadUrl">Load URL</button>
           </div>
-          <p class="midi-url-note" data-i18n="midiSource.urlHint">The file host must allow browser access (CORS). URL-loaded MIDI files can be shared.</p>
+          <p class="midi-url-note" data-i18n="midiSource.urlHint">Use a direct link to a public MIDI file up to 10 MB. You can share the song once loaded.</p>
         </form>
       </div>
     </div>

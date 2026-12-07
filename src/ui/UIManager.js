@@ -2,6 +2,7 @@ import { DemoSongs } from '../audio/DemoSongs.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
 import { i18n } from '../i18n/I18nManager.js';
 import { KaraokeManager } from './KaraokeManager.js';
+import { bindMidiSearch } from './MidiSearch.js';
 
 /**
  * UIManager handles DOM interactions, playback controls, modals,
@@ -26,6 +27,13 @@ export class UIManager {
     this._bindCameraToolbar();
     this._bindVirtualBandStrip();
     this._bindDemoSongsModal();
+    bindMidiSearch(async (song, signal) => {
+      // Start Web Audio inside the click gesture, before awaiting the remote MIDI.
+      await this.soundEngine.init();
+      if (signal.aborted) return false;
+      const loaded = await this.loadMidiFromUrl(song.url, { displayTitle: song.title, signal });
+      return loaded && this.midiPlayer.isPlaying;
+    });
     this._bindFileUploadAndDropzone();
     this._bindMidiSourceModal();
     this._bindMixerDrawer();
@@ -721,7 +729,9 @@ export class UIManager {
     autoplay = true,
     startTime = null,
     cameraPreset = 'overview',
-    nonBlockingAutoplay = false
+    nonBlockingAutoplay = false,
+    displayTitle,
+    signal
   } = {}) {
     let midiUrl;
     try {
@@ -734,11 +744,15 @@ export class UIManager {
 
     try {
       const fileName = this._getMidiUrlFileName(midiUrl);
-      this.showToast(i18n.t('toasts.processingFile', fileName));
-      const response = await this._fetchRemoteMidi(midiUrl);
+      this.showToast(i18n.t('toasts.processingFile', displayTitle || fileName));
+      const response = await this._fetchRemoteMidi(midiUrl, signal);
       if (!response.ok) throw new Error(`Unable to load MIDI URL (${response.status})`);
 
-      await this.midiPlayer.loadMidiData(await response.arrayBuffer(), fileName);
+      const bytes = await response.arrayBuffer();
+      if (signal?.aborted) return false;
+      await this.midiPlayer.loadMidiData(bytes, fileName);
+      const catalogTitle = displayTitle || decodeURIComponent(response.headers.get('X-MIDI-Title') || '');
+      if (catalogTitle) this.midiPlayer.songName = catalogTitle;
       this._applyActiveInstruments(this.midiPlayer.getActiveInstruments());
 
       this.dom.songTitle.textContent = this.midiPlayer.songName;
@@ -755,11 +769,12 @@ export class UIManager {
       this._applySharedCameraPreset(cameraPreset);
 
       this.showToast(i18n.t('toasts.fileLoaded', this.midiPlayer.trackInfos.length));
-      const autoplayPromise = this._startAutoplayIfRequested(autoplay);
+      this._syncShareUrl(shouldStart, { autoplay });
+      const autoplayPromise = this._startAutoplayIfRequested(autoplay, signal);
       if (!nonBlockingAutoplay) await autoplayPromise;
-      this._syncShareUrl(this.midiPlayer?.currentTime || shouldStart, { autoplay });
       return true;
     } catch (err) {
+      if (signal?.aborted) return false;
       console.error('Error loading MIDI URL:', err);
       this.showToast(i18n.t('toasts.urlError'));
       return false;
@@ -777,11 +792,11 @@ export class UIManager {
     if (this.dom.btnDirectorMode) this.dom.btnDirectorMode.classList.remove('active');
   }
 
-  async _startAutoplayIfRequested(autoplay) {
+  async _startAutoplayIfRequested(autoplay, signal) {
     if (!autoplay) return;
 
     try {
-      await this.midiPlayer.play();
+      await this.midiPlayer.play(signal);
     } catch (err) {
       console.warn('Shared-link autoplay was blocked:', err);
       this.showToast(i18n.getLocale() === 'es'
@@ -795,15 +810,10 @@ export class UIManager {
     return basename.match(/\.(mid|midi|kar)$/i) ? basename : `${basename || 'shared-midi'}.mid`;
   }
 
-  async _fetchRemoteMidi(midiUrl) {
-    const isLocalDevelopment = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-    if (isLocalDevelopment) {
-      return fetch(midiUrl.toString());
-    }
-
+  async _fetchRemoteMidi(midiUrl, signal) {
     const proxyUrl = new URL('/midi-proxy', window.location.origin);
     proxyUrl.searchParams.set('url', midiUrl.toString());
-    return fetch(proxyUrl.toString());
+    return fetch(proxyUrl, { signal });
   }
 
   _bindMixerDrawer() {
@@ -1002,13 +1012,14 @@ export class UIManager {
 
       row.innerHTML = `
         <td>${idx + 1}</td>
-        <td><strong>${track.name}</strong>${instanceTag}</td>
+        <td><strong></strong>${instanceTag}</td>
         <td>${track.channel !== undefined ? track.channel : '-'}</td>
         <td><code class="midi-code" title="${midiInstrumentName}" aria-label="${midiInstrumentName}">${midiCode}</code></td>
         <td>${track.noteCount}</td>
         <td>${selectHtml}</td>
       `;
 
+      row.querySelector('strong').textContent = track.name;
       const selectElem = row.querySelector('.inst-select');
       selectElem.addEventListener('change', (e) => {
         const newInst = e.target.value;

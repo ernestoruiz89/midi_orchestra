@@ -5,6 +5,7 @@
   "description": "MIDI Orchestra - 3D Virtual Musical Orchestra & MIDI Player with Three.js and Tone.js",
   "type": "module",
   "scripts": {
+    "index:midi": "node scripts/index-midi.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
@@ -20,6 +21,7 @@
     "tone": "^15.0.4"
   },
   "devDependencies": {
+    "linkedom": "^0.18.12",
     "puppeteer": "^25.9.0",
     "vite": "^6.1.0"
   }

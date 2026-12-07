@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { catalogPlayback } from '../server/midi-search.cjs';
+
+// Exercise the same route as Vite and nginx, without fetching any remote music.
+const temp = await mkdtemp(path.join(tmpdir(), 'midi-orchestra-test-'));
+process.env.CACHE_DIR = path.join(temp, 'cache');
+process.env.MIDI_LIBRARY_DIR = path.join(temp, 'library');
+const { handleRequest, prepareCache } = await import('../server/midi-proxy.cjs');
+const { libraryPath } = await import('../server/midi-library.cjs');
+const cleanup = await prepareCache();
+const server = createServer(handleRequest).listen(0, '127.0.0.1');
+await once(server, 'listening');
+const base = 'http://127.0.0.1:' + server.address().port + '/midi-search?';
+async function search(params = {}) {
+  const response = await fetch(base + new URLSearchParams(params));
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+try {
+  const first = await search();
+  const second = await search({ offset: first.pageSize });
+  assert.equal(first.items.length, first.pageSize);
+  assert.equal(second.total, first.total);
+  assert.equal(new Set([...first.items, ...second.items].map(row => row.url)).size, 2 * first.pageSize);
+
+  let total = 0;
+  for (const source of ['mutopia', 'wikimedia', 'midisaya', 'tanner', 'midicn', 'vgmusic']) {
+    const page = await search({ source });
+    assert.ok(first.items.some(row => row.source === source));
+    assert.ok(page.items.length && page.items.every(row => row.source === source));
+    total += page.total;
+  }
+  assert.equal(first.total, total);
+  assert.deepEqual(await search({ q: 'GYMNOPEDIE' }), await search({ q: 'gymnopédie' }));
+  assert.equal((await search({ source: 'mutopia', q: 'gymnopedie' })).items[0].title, 'Gymnopédie No. 1');
+  assert.ok((await search({ source: 'midisaya', q: 'witt marcos' })).items.some(row => row.artist === 'Marcos Witt'));
+  assert.ok((await search({ source: 'wikimedia', q: 'bach' })).total > 0);
+  const vg = (await search({ source: 'vgmusic', q: 'super mario' })).items[0];
+  assert.match(vg.page, /^https:\/\/www\.vgmusic\.com\/file\/[a-f0-9]{32}\.html$/);
+  assert.equal(vg.url, vg.page);
+  assert.ok(!('file' in vg));
+  assert.match(catalogPlayback(vg.page).url, /^https:\/\/www\.vgmusic\.com\/music\/.+\.mid$/i);
+  assert.equal(catalogPlayback(vg.page + '?url=http://localhost/'), undefined);
+  const cn = (await search({ source: 'midicn', q: 'bach' })).items[0];
+  assert.match(cn.url, /^https:\/\/(zip|midi|lib)\.midicn\.com\/midi\/[a-f0-9]{2}\/[a-f0-9]{64}\.mid$/);
+  assert.equal(catalogPlayback(cn.url).song.title, cn.title);
+  assert.equal((await search({ source: 'tanner', q: 'a memory away' })).items[0].artist, 'Tanner Helland');
+  assert.equal((await search({ q: 'zzzzz-no-such-midi-12345' })).total, 0);
+  assert.deepEqual(await readdir(temp), ['cache']);
+
+  // Seed the two-hour cache to test promotion, cache cleanup and reuse offline.
+  const midi = Buffer.from('4d546864000000060000000100604d54726b0000000400ff2f00', 'hex');
+  const other = 'https://example.org/another.mid';
+  for (const url of [other, catalogPlayback(vg.url).url]) {
+    const key = createHash('sha256').update(url).digest('hex');
+    const file = path.join(process.env.CACHE_DIR, key);
+    await writeFile(file + '.mid', midi);
+    await writeFile(file + '.json', JSON.stringify({ url, createdAt: Date.now() }));
+  }
+  const play = url => fetch(new URL('/midi-proxy?url=' + encodeURIComponent(url), base));
+  const external = await play(other);
+  assert.equal(external.status, 200);
+  assert.equal(external.headers.has('X-MIDI-Library'), false);
+  await external.arrayBuffer();
+  assert.deepEqual(await readdir(temp), ['cache']);
+  const firstPlay = await play(vg.url);
+  assert.equal(firstPlay.headers.get('X-MIDI-Library'), 'STORED');
+  assert.deepEqual(Buffer.from(await firstPlay.arrayBuffer()), midi);
+  assert.deepEqual(await readFile(libraryPath(vg)), midi);
+  for (const name of await readdir(process.env.CACHE_DIR)) await rm(path.join(process.env.CACHE_DIR, name));
+  const repeat = await play(vg.url);
+  assert.equal(repeat.headers.get('X-MIDI-Library'), 'HIT');
+  assert.deepEqual(Buffer.from(await repeat.arrayBuffer()), midi);
+  assert.notEqual(libraryPath(vg), libraryPath({ ...vg, url: other }));
+  const unsafe = libraryPath({ ...vg, title: '../../CON — bad:file', artist: '../' });
+  assert.equal(path.dirname(path.dirname(unsafe)), path.join(process.env.MIDI_LIBRARY_DIR, 'vgmusic'));
+  console.log('MIDI search verified across', total, 'catalog entries.');
+} finally {
+  clearInterval(cleanup);
+  server.close();
+  server.closeIdleConnections?.();
+  await rm(temp, { recursive: true, force: true });
+}
