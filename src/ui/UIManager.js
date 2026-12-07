@@ -1207,7 +1207,10 @@ export class UIManager {
     // Progress
     this.midiPlayer.onProgress = (current, total, percent) => {
       if (!this.isSeeking) {
-        this.dom.seekSlider.value = percent;
+        // The slider advances in 0.1% steps. Rewriting an unchanged range
+        // input invalidates the playback bar on every animation frame.
+        const step = Math.round(percent * 10) / 10;
+        if (this.dom.seekSlider.valueAsNumber !== step) this.dom.seekSlider.value = step;
         const time = this._formatTime(current);
         if (this.dom.timeCurrent.textContent !== time) this.dom.timeCurrent.textContent = time;
       }

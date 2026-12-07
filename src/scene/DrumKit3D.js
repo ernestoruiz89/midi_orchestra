@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { mergeStaticMeshes } from './StaticMeshes.js';
 
 const DRUMSTICK_LENGTH = 0.38;
 const DRUMSTICK_WRIST_HEIGHT = 0.22;
@@ -86,6 +87,25 @@ export class DrumKit3D {
     this._buildCymbals();
     this._buildCowbell();
     this._buildDedicatedPieceSticks();
+
+    // Keep each moving pivot independent. Only its fixed hardware shares a
+    // draw, so shell recoil, hi-hat motion and cymbal wobble still propagate.
+    const hardware = new Set([this.chromeMaterial, this.pedalAccentMaterial,
+      this.blackTrimMaterial, this.feltMaterial]);
+    const mounts = [];
+    this.group.traverse(node => {
+      if (node.children.length > 1) mounts.push(node);
+    });
+    for (const mount of mounts) {
+      const parts = mount.children.filter(mesh => {
+        if (!hardware.has(mesh.material)) return false;
+        const geometry = mesh.geometry;
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        // Tiny screws still need independent distance culling.
+        return geometry.boundingSphere.radius >= 0.018;
+      });
+      if (parts.length > 1) mergeStaticMeshes(mount, parts);
+    }
 
     this.scene.add(this.group);
   }

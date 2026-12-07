@@ -601,6 +601,14 @@ export class Piano3D {
     const whiteKeyPositions = {};
     const whiteGeometry = new THREE.BoxGeometry(whiteKeyWidth * 0.94, whiteKeyHeight, whiteKeyLength);
     const blackGeometry = new THREE.BoxGeometry(blackKeyWidth, blackKeyHeight, blackKeyLength);
+    // BoxGeometry emits six groups. Keep exactly the same triangles and UVs,
+    // grouping the two ivory faces (+Y and +Z) and the four dark faces.
+    const faces = whiteGeometry.groups.map(({ start, count }) =>
+      whiteGeometry.index.array.slice(start, start + count));
+    whiteGeometry.setIndex([...faces[2], ...faces[4], ...faces[0], ...faces[1], ...faces[3], ...faces[5]]);
+    whiteGeometry.clearGroups();
+    whiteGeometry.addGroup(0, 12, 0);
+    whiteGeometry.addGroup(12, 24, 1);
 
     // 1. Create 52 White Keys with crisp dark side seams
     for (let midi = 21; midi <= 108; midi++) {
@@ -616,16 +624,7 @@ export class Piano3D {
 
         const keyMat = this.whiteKeyMaterial.clone();
 
-        // 6-face multi-material: sides (+X, -X) are dark charcoal to prevent visual merging;
-        // top (+Y) and front (+Z) are mineral ivory; under faces are dark.
-        const keyMesh = new THREE.Mesh(whiteGeometry, [
-          this.keySideMaterial, // +X (right side seam)
-          this.keySideMaterial, // -X (left side seam)
-          keyMat,               // +Y (top ivory playing surface)
-          this.keySideMaterial, // -Y (bottom)
-          keyMat,               // +Z (front ivory apron face)
-          this.keySideMaterial  // -Z (rear)
-        ]);
+        const keyMesh = new THREE.Mesh(whiteGeometry, [keyMat, this.keySideMaterial]);
         keyMesh.position.set(0, whiteKeyHeight / 2, whiteKeyLength / 2);
         keyMesh.castShadow = true;
         keyMesh.receiveShadow = true;

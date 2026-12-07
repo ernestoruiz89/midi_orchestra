@@ -7,6 +7,11 @@ import { Stage } from '../src/scene/Stage.js';
 import { Tambourine3D } from '../src/scene/Tambourine3D.js';
 import { InstrumentDetail, releaseInstruments } from '../src/scene/InstrumentDetail.js';
 import { SceneManager } from '../src/scene/SceneManager.js';
+import { Violin3D } from '../src/scene/Violin3D.js';
+import { DrumKit3D } from '../src/scene/DrumKit3D.js';
+import { StageShadows } from '../src/scene/StageShadows.js';
+import { configureStageLighting } from '../src/scene/StageLighting.js';
+import { mergeStaticMeshes } from '../src/scene/StaticMeshes.js';
 
 // Exercise the real keyboard geometry without the chassis' canvas textures.
 const piano = Object.assign(Object.create(Piano3D.prototype), {
@@ -42,6 +47,17 @@ function verifyKeyboard(keyboard, count, animated) {
 }
 
 verifyKeyboard(piano.keyMeshes, 88, 0);
+const white = piano.keyMeshes[60].mesh;
+assert.equal(white.geometry.groups.length, 2);
+assert.equal(white.geometry.index.count, 36);
+const normals = white.geometry.attributes.normal;
+for (const { start, count, materialIndex } of white.geometry.groups) {
+  for (let i = start; i < start + count; ++i) {
+    const index = white.geometry.index.getX(i);
+    const ivory = normals.getY(index) > 0 || normals.getZ(index) > 0;
+    assert.equal(white.material[materialIndex], ivory ? piano.keyMeshes[60].mat : piano.keySideMaterial);
+  }
+}
 for (const pitch of [60, 61, 60, 108, 21]) piano.onNoteOn(pitch);
 verifyKeyboard(piano.keyMeshes, 88, 4);
 piano.onNoteOff(60);
@@ -155,5 +171,102 @@ tambourine.updateDetail(camera, 1080, false);
 assert.equal(tambourine.headMaterial.transmission, 0);
 tambourine.updateDetail(camera, 1080, true);
 assert.equal(tambourine.headMaterial.transmission, 0.35);
+
+// A rigid batch keeps parent-space positions and separates shadow flags.
+const rig = new THREE.Group();
+const pivot = new THREE.Group();
+rig.add(pivot);
+pivot.rotation.y = Math.PI / 2;
+pivot.position.set(4, 3, 2);
+const part = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+const twin = part.clone();
+twin.position.x = 1;
+const caster = part.clone();
+caster.castShadow = true;
+pivot.add(part, twin, caster);
+const bounds = new THREE.Box3().setFromObject(rig);
+mergeStaticMeshes(rig, [part, twin, caster]);
+const mergedBounds = new THREE.Box3().setFromObject(rig);
+assert.ok(mergedBounds.min.distanceTo(bounds.min) < 1e-6);
+assert.ok(mergedBounds.max.distanceTo(bounds.max) < 1e-6);
+assert.equal(caster.parent, pivot);
+assert.equal(rig.children[1].geometry.index.count, 72);
+
+// Moving, hidden, mirrored and instanced casters must preserve their depth
+// silhouettes. Test with a non-indexed input to cover exact vertex reuse.
+const shadowScene = new THREE.Scene();
+const depth = new THREE.MeshDepthMaterial({ colorWrite: false });
+const positions = new THREE.BoxGeometry().toNonIndexed();
+const cast = Array.from({ length: 5 }, () => new THREE.Mesh(positions, part.material));
+const row = new THREE.InstancedMesh(positions, part.material, 1);
+shadowScene.add(...cast, row);
+for (const mesh of [...cast, row]) mesh.castShadow = true;
+cast[0].receiveShadow = true;
+cast[1].visible = false;
+cast[2].layers.disableAll();
+cast[3].scale.x = -1;
+cast[4].position.set(1, 2, 3);
+shadowScene.updateMatrixWorld();
+configureStageLighting(shadowScene, depth);
+const surface = { ...THREE.ShaderLib.standard };
+cast[1].material.onBeforeCompile(surface);
+assert.match(surface.fragmentShader, /float stageShadow/); // shared with a receiver
+let submitted;
+const renderer = { shadowMap: { enabled: true, render: (_, root) => { submitted = root; } } };
+const shadows = new StageShadows(renderer, shadowScene, depth);
+shadows.rebuild();
+renderer.shadowMap.render([stage.spotlights[0].light], shadowScene, camera);
+const [batch] = submitted.children;
+assert.ok(batch.isBatchedMesh);
+assert.equal(batch.geometry.attributes.position.count, 8);
+assert.equal(batch.geometry.index.count, positions.attributes.position.count);
+const original = positions.attributes.position;
+for (let i = 0; i < original.count; ++i) {
+  const index = batch.geometry.index.getX(i);
+  assert.deepEqual(new THREE.Vector3().fromBufferAttribute(batch.geometry.attributes.position, index),
+    new THREE.Vector3().fromBufferAttribute(original, i));
+}
+assert.ok(submitted.children.includes(row) && submitted.children.includes(cast[3]));
+assert.ok(row.parent === shadowScene && cast[3].parent === shadowScene);
+for (const [i, mesh] of cast.entries()) {
+  const { id } = shadows.instances.get(mesh);
+  assert.equal(batch.getVisibleAt(id), i === 0 || i === 4);
+}
+cast[1].visible = true;
+cast[4].position.z = 5;
+shadowScene.updateMatrixWorld();
+shadows.collect(camera);
+assert.ok(batch.getVisibleAt(shadows.instances.get(cast[1]).id));
+const moved = new THREE.Matrix4();
+batch.getMatrixAt(shadows.instances.get(cast[4]).id, moved);
+assert.deepEqual(moved.elements, cast[4].matrixWorld.elements);
+let disposedBatch = false;
+batch.geometry.addEventListener('dispose', () => { disposedBatch = true; });
+shadowScene.clear();
+shadows.rebuild();
+assert.ok(disposedBatch && !shadows.instances.size);
+renderer.shadowMap.render([stage.spotlights[0].light], shadowScene, camera);
+assert.ok(submitted === shadowScene);
+
+class TestDrums extends DrumKit3D {
+  _createCymbalTexture() { return new THREE.Texture(); }
+  _createMidiHeadTexture() { return new THREE.Texture(); }
+}
+const kit = new TestDrums(scene);
+const violin = new Violin3D(scene);
+const cymbals = [];
+kit.group.traverse(mesh => {
+  if (mesh.material === kit.cymbalMaterial) cymbals.push(mesh);
+});
+assert.equal(cymbals.length, 8);
+// The violin plates share the full-resolution geometry, even in stage view.
+const plate = violin.topBelly.geometry;
+let plates = 0;
+violin.group.traverse(mesh => { if (mesh.geometry === plate) plates++; });
+assert.equal(plates, 2);
+let released = 0;
+plate.addEventListener('dispose', () => released++);
+releaseInstruments([kit, violin], scene);
+assert.equal(released, 1);
 gsap.ticker.sleep();
-console.log('Verified piano and synth instances, retriggers, resets, disposal, shadows and close-ups.');
+console.log('Verified keyboard faces, retriggers, lighting, batching and disposal.');

@@ -222,15 +222,7 @@ export class Violin3D {
     bodyGroup.add(this.topBelly);
 
     // 2. Back Plate (Fondo de Arce) with matching Stradivarius arching
-    const backGeom = new THREE.ExtrudeGeometry(topShape, {
-      depth: 0.003,
-      bevelEnabled: true,
-      bevelSegments: 5,
-      steps: 1,
-      bevelSize: 0.0035,
-      bevelThickness: 0.0055
-    });
-    const backPlate = new THREE.Mesh(backGeom, this.flamedMapleMaterial);
+    const backPlate = new THREE.Mesh(topGeom, this.flamedMapleMaterial);
     backPlate.position.set(0, 0, -0.024);
     backPlate.castShadow = true;
     bodyGroup.add(backPlate);

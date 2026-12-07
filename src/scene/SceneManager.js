@@ -1,3 +1,5 @@
+import { StageShadows } from './StageShadows.js';
+import { configureStageLighting } from './StageLighting.js';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { Stage } from './Stage.js';
@@ -47,7 +49,7 @@ export class SceneManager {
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight, false);
     this.renderer.setPixelRatio(this.isMobilePerformanceMode ? this.mobilePixelRatio : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
 
@@ -59,6 +61,13 @@ export class SceneManager {
     this._setupGlobalLighting();
 
     this.stage = new Stage(this.scene, { mobilePerformanceMode: this.isMobilePerformanceMode });
+    // Hardware PCF samples only depth. Opaque casters can skip the color
+    // output in every spotlight and directional shadow pass.
+    this.shadowDepth = new THREE.MeshDepthMaterial({ colorWrite: false });
+    configureStageLighting(this.stage.group, this.shadowDepth);
+    if (!this.isMobilePerformanceMode && this.renderer.extensions.has('WEBGL_multi_draw')) {
+      this.stageShadows = new StageShadows(this.renderer, this.scene, this.shadowDepth);
+    }
     this.setQuality(this.quality, false);
 
     this.allInstruments = {};
@@ -74,9 +83,16 @@ export class SceneManager {
     this.visibleInstrumentNames = new Set();
     this.cameraController.onPresetChange = () => this._applyInstrumentVisibility();
 
+    // Avoid running a full concert render loop while the user is choosing
+    // music. Orbit, keyboard fly and the first Play frame wake it immediately.
+    this._wakeStage = () => { this._activeUntil = performance.now() + 2000; };
+    this._wakeStage();
+    this.cameraController.controls.addEventListener('change', this._wakeStage);
+    this.renderer.domElement.addEventListener('pointerdown', this._wakeStage);
+    window.addEventListener('keydown', this._wakeStage);
 
-    // Clock
-    this.clock = new THREE.Clock();
+    this.clock = new THREE.Timer();
+    this.clock.connect(document);
 
     // Event listeners
     window.addEventListener('resize', () => this._onResize());
@@ -107,6 +123,7 @@ export class SceneManager {
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
       const instrument = instrumentFactories[key](this.scene);
+      configureStageLighting(instrument.group, this.shadowDepth);
       instrument.group.userData.instrumentKey = key;
       if (this.isMobilePerformanceMode) {
         instrument.group.traverse(object => {
@@ -463,13 +480,14 @@ export class SceneManager {
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
-    if (!activeKeys.length) return;
-
     const isSoloPiano = activeKeys.length === 1 && activeKeys[0] === 'piano';
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(isSoloPiano);
     }
+
+    this.stageShadows?.rebuild();
+    if (!activeKeys.length) return;
 
     const units = this._buildLayoutUnits(activeKeys, prominenceByInstrument);
     const placements = new Map();
@@ -1212,6 +1230,7 @@ export class SceneManager {
 
   // Handle Note-On for 3D Instruments (supporting duplicate instances)
   handleNoteOn(instrument, midiPitch, noteName, velocity = 0.8, duration = 0.5, instanceId = null, eventTime = null, trackIndex = null) {
+    this._wakeStage();
     const targetKey = (instanceId && this.allInstruments[instanceId]) ? instanceId : instrument;
     const instObj = this.allInstruments[targetKey];
 
@@ -1276,6 +1295,7 @@ export class SceneManager {
 
   // Handle Note-Off for 3D Instruments (supporting duplicate instances)
   handleNoteOff(instrument, midiPitch, noteName, force = false, instanceId = null) {
+    this._wakeStage();
     const targetKey = (instanceId && this.allInstruments[instanceId]) ? instanceId : instrument;
     const instObj = this.allInstruments[targetKey];
 
@@ -1313,6 +1333,14 @@ export class SceneManager {
   _animate(timestamp = performance.now()) {
     requestAnimationFrame((nextTimestamp) => this._animate(nextTimestamp));
 
+    const transport = window.app?.midiPlayer;
+    if (transport?.isPlaying || this.cameraController.isTransitioning || (this._needsEffectWarmup && this.instrumentDetails.size)) {
+      this._activeUntil = timestamp + 2000;
+    }
+    const idle = timestamp > this._activeUntil && !this.cameraController.autoRotate &&
+      !this.cameraController.directorMode && !this.stage.lightShowEnabled;
+    if (idle && timestamp - this.lastRenderTimestamp < 1000 / 20) return;
+
     if (
       this.minimumRenderInterval > 0 &&
       timestamp - this.lastRenderTimestamp < this.minimumRenderInterval - 0.5
@@ -1324,6 +1352,7 @@ export class SceneManager {
       ? timestamp - (elapsed % this.minimumRenderInterval)
       : timestamp;
 
+    this.clock.update(timestamp);
     const delta = Math.min(this.clock.getDelta(), 0.05);
 
     // Get real-time audio visualizer spectrum
@@ -1331,7 +1360,7 @@ export class SceneManager {
 
     // Update 3D components
     this.cameraController.update(delta);
-    this.stage.update(delta, visData, window.app?.midiPlayer);
+    this.stage.update(delta, visData, transport);
     if (this.isMobilePerformanceMode) {
       // Animate the two existing washes, including low quality without cones.
       // Keep the neutral fill unchanged so the instruments remain readable.
@@ -1374,7 +1403,7 @@ export class SceneManager {
         const mat = Array.isArray(object.material) ? object.material[0] : object.material;
         const key = [mat.type, mat.side, mat.transparent, mat.toneMapped, mat.vertexColors,
           !!mat.map, !!mat.clearcoat, object.isInstancedMesh, Array.isArray(object.material),
-          object.castShadow].join('/');
+          mat.customProgramCacheKey(), object.castShadow].join('/');
         if (!mat.transmission && !seen.has(key)) {
           seen.add(key);
           const sample = object.clone(false);

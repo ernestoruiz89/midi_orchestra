@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { StageMonitor3D } from './StageMonitor3D.js';
+import { mergeStaticMeshes } from './StaticMeshes.js';
 
 /**
  * Stage builds the concert hall environment: reflective stage floor,
@@ -61,18 +62,6 @@ export class Stage {
       metalness: 0.18
     });
 
-    // The deck covers much of the screen. Outside a spotlight's cone Three
-    // sets directLight.color to zero, but still evaluates the full BRDF.
-    // Skip just that zero contribution, keeping all lit pixels and shadows.
-    const deckLights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
-      'RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,'
-    );
-    for (const material of [this.floorMaterial, this.stageTrimMaterial]) {
-      material.onBeforeCompile = shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', deckLights);
-      };
-    }
-
     this.trussMaterial = new THREE.MeshStandardMaterial({
       color: 0x666670,
       roughness: 0.3,
@@ -109,6 +98,8 @@ export class Stage {
 
     const floorGeom = new THREE.BoxGeometry(stageWidth, stageHeight, stageDepth);
     const floorMesh = new THREE.Mesh(floorGeom, this.floorMaterial);
+    // Allow opaque instruments and the riser to reject occluded deck pixels.
+    floorMesh.renderOrder = 1;
     floorMesh.position.set(0, -stageHeight / 2, 0);
     floorMesh.receiveShadow = true;
     this.group.add(floorMesh);
@@ -188,6 +179,7 @@ export class Stage {
       trussGroup.add(pillar);
     });
 
+    mergeStaticMeshes(trussGroup, trussGroup.children.flatMap(group => group.children));
     this.group.add(trussGroup);
   }
 
@@ -349,13 +341,20 @@ export class Stage {
       [4.0, 0, monitorZ, 0.25, true]
     ];
 
+    const cabinets = [];
     this.monitors = monitorConfigs.map(([mx, my, mz, rotY, mirror]) => {
       const monitor = new StageMonitor3D({ faceAudience: true, mirrorLayout: Boolean(mirror) });
       monitor.group.position.set(mx, my, mz);
       monitor.group.rotation.y = rotY;
       this.group.add(monitor.group);
+      monitor.group.traverse(mesh => {
+        if (mesh.isMesh && mesh.parent !== monitor.wooferCone && mesh !== monitor.signalLed) {
+          cabinets.push(mesh);
+        }
+      });
       return monitor;
     });
+    mergeStaticMeshes(this.group, cabinets);
   }
 
   _buildAtmosphericDust() {
