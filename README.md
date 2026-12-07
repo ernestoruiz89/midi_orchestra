@@ -50,7 +50,13 @@ Search groups matching titles and credits into one row, ignoring case, punctuati
 
 Vite serves both `/midi-search` and `/midi-proxy` during development and preview. Production needs `server/midi-proxy.cjs` and the routes in `server/midi-orchestra-proxy.nginx.conf` alongside the static build.
 
-Run `npm run index:midi` to refresh all catalogs, or `npm run index:midi -- midicn tanner vgmusic` to refresh specific sources. Run `node scripts/verify-midi-search.mjs` to check the search API offline. Restart the running Vite or proxy process to pick up the new files in `server/catalog/`.
+Run `npm run index:midi` to refresh the standard catalogs, or `npm run index:midi -- midicn tanner vgmusic` to refresh specific sources. Run `node scripts/verify-midi-search.mjs` to check the search API offline. Restart the running Vite or proxy process to pick up the new files in `server/catalog/`.
+
+### Optional ZenPiano index
+
+Run `npm run index:midi -- zenpiano` to check the [ZenPiano library](https://zenpiano.art/library). The indexer follows the original score credits, looks up exact Mutopia links and checks public MIDI downloads. It parses each candidate in memory and requires at least one note. It skips text notation, ambiguous downloads and title-only matches. A MIDI already in the catalog shares its existing search result and server copy.
+
+The ZenPiano filter appears only when `server/catalog/zenpiano.json` contains verified entries. If the library blocks automated access or no MIDI passes validation, the existing index stays untouched. To import individual public sheets saved as HTML, set `ZENPIANO_SHEETS` to their directory and run the same command. Each page needs its canonical ZenPiano URL and a public source link. The importer merges verified results into the existing index. Run `node scripts/verify-zenpiano.mjs` for the offline checks.
 
 ## Inspiration and acknowledgments
 

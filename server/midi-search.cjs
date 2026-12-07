@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const sources = ['mutopia', 'wikimedia', 'midisaya', 'midicn', 'tanner', 'vgmusic',
-  'metalmidi', 'midiworld', 'midis101', 'bitmidi', 'freemidis'];
+  'metalmidi', 'midiworld', 'midis101', 'bitmidi', 'freemidis', 'zenpiano'];
 const pageSize = 20;
 let catalog;
 
@@ -18,16 +18,25 @@ function identity(song) {
   return normalize(text) || song.url;
 }
 
-function loadCatalog() {
+function readSource(source) {
+  const file = path.join(__dirname, 'catalog', source + '.json');
+  if (source === 'zenpiano' && !fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function searchRow(song, text) {
+  return { song, title: normalize(song.title), artist: normalize(song.artist), text };
+}
+
+function loadCatalog(read = readSource) {
   const playback = new Map();
   const groups = new Map();
   const bySource = new Map();
   const lists = sources.map(source => {
-    const file = path.join(__dirname, 'catalog', source + '.json');
     const primary = [];
     const filtered = [];
     bySource.set(source, filtered);
-    for (const song of JSON.parse(fs.readFileSync(file, 'utf8'))) {
+    for (const song of read(source)) {
       song.source = source;
       song.url ??= song.page;
       let remoteUrl = song.url;
@@ -44,9 +53,20 @@ function loadCatalog() {
       }
       // Commons sometimes supplies a license notice or a guessed uploader as the artist.
       if (/^(No machine-readable author|Public domainPublic domain)/i.test(song.artist)) song.artist = '';
+      if (source === 'zenpiano') {
+        // A credited MIDI may already have a library file and a search result.
+        // Keep its ZenPiano title searchable under the filter, sharing playback.
+        const original = playback.get(song.url);
+        if (original) {
+          playback.set(song.page, original);
+          filtered.push(searchRow(song, identity(song)));
+          continue;
+        }
+      }
       if (playback.has(song.url)) continue;
       const entry = { song, url: remoteUrl };
       playback.set(song.url, entry);
+      if (source === 'zenpiano') playback.set(song.page, entry);
       if (source === 'bitmidi') playback.set(remoteUrl, entry);
       if (source === 'freemidis') playback.set(song.page.replace(/^https:/, 'http:'), entry);
       const key = identity(song);
@@ -57,12 +77,7 @@ function loadCatalog() {
         versions.push(song);
         continue;
       }
-      const row = {
-        song,
-        title: normalize(song.title),
-        artist: normalize(song.artist),
-        text: key
-      };
+      const row = searchRow(song, key);
       groups.set(key, row);
       primary.push(row);
       filtered.push(row);
@@ -74,7 +89,8 @@ function loadCatalog() {
   for (let i = 0; i < Math.max(...lists.map(list => list.length)); i++) {
     for (const list of lists) if (list[i]) rows.push(list[i]);
   }
-  return { rows, bySource, playback };
+  const availableSources = sources.filter(source => bySource.get(source).length);
+  return { rows, bySource, playback, availableSources };
 }
 
 function result(row, source) {
@@ -84,23 +100,26 @@ function result(row, source) {
   return alternatives.length ? { ...song, alternatives } : song;
 }
 
-function catalogPlayback(url) {
-  catalog ??= loadCatalog();
-  return catalog.playback.get(url);
+function getCatalog() {
+  return catalog ??= loadCatalog();
 }
 
-function search(params) {
+function catalogPlayback(url) {
+  return getCatalog().playback.get(url);
+}
+
+function search(params, index = getCatalog()) {
   const query = normalize((params.get('q') || '').slice(0, 100));
   const terms = query.split(' ');
   const source = params.get('source');
   const offset = Math.max(0, parseInt(params.get('offset'), 10) || 0);
-  catalog ??= loadCatalog();
   // Rank once per hit, keeping just enough of each group to fill the requested page.
   const groups = Array.from({ length: 6 }, () => ({ total: 0, items: [] }));
   let total = 0;
-  const rows = source ? catalog.bySource.get(source) || [] : catalog.rows;
+  const rows = source ? index.bySource.get(source) || [] : index.rows;
+  const availableSources = index.availableSources;
   if (!query) {
-    return { total: rows.length, pageSize, items: rows.slice(offset, offset + pageSize).map(row => result(row, source)) };
+    return { total: rows.length, pageSize, availableSources, items: rows.slice(offset, offset + pageSize).map(row => result(row, source)) };
   }
   for (const row of rows) {
     if (!terms.every(term => row.text.includes(term))) continue;
@@ -123,7 +142,7 @@ function search(params) {
     if (items.length === pageSize) break;
     skip = Math.max(0, skip - group.total);
   }
-  return { total, pageSize, items: items.map(row => result(row, source)) };
+  return { total, pageSize, availableSources, items: items.map(row => result(row, source)) };
 }
 
-module.exports = { search, catalogPlayback, identity };
+module.exports = { search, catalogPlayback, identity, loadCatalog };

@@ -30,9 +30,12 @@ try {
   const second = await search({ offset: first.pageSize });
   assert.equal(first.items.length, first.pageSize);
   assert.equal(second.total, first.total);
+  const zen = await search({ source: 'zenpiano' });
+  assert.equal(first.availableSources.includes('zenpiano'), zen.total > 0);
+  assert.ok(zen.items.every(song => song.source === 'zenpiano' && catalogPlayback(song.page) === catalogPlayback(song.url)));
   assert.equal(new Set([...first.items, ...second.items].map(row => row.url)).size, 2 * first.pageSize);
 
-  let total = 0;
+  let total = zen.total;
   for (const source of ['mutopia', 'wikimedia', 'midisaya', 'tanner', 'midicn', 'vgmusic',
     'midiworld', 'metalmidi', 'midis101', 'bitmidi', 'freemidis']) {
     const page = await search({ source });
@@ -162,7 +165,7 @@ try {
   assert.notEqual(libraryPath(vg), libraryPath({ ...vg, url: other }));
   const unsafe = libraryPath({ ...vg, title: '../../CON — bad:file', artist: '../' });
   assert.equal(path.dirname(path.dirname(unsafe)), path.join(process.env.MIDI_LIBRARY_DIR, 'vgmusic'));
-  console.log('MIDI search verified across', first.total, 'distinct results in eleven catalogs.');
+  console.log('MIDI search verified across', first.total, 'distinct results in', first.availableSources.length, 'catalogs.');
 } finally {
   clearInterval(cleanup);
   server.close();

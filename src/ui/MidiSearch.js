@@ -94,6 +94,9 @@ export function bindMidiSearch(playSong) {
     } else {
       info.append(externalLink(labels.get(song.source), song.page));
     }
+    if (song.originalPage && song.originalPage !== song.url) {
+      info.append(' · ', externalLink(new URL(song.originalPage).hostname.replace(/^www\./, ''), song.originalPage));
+    }
     if (song.license) info.append(' · ', licenseCredit(song.license));
   }
 
@@ -140,8 +143,13 @@ export function bindMidiSearch(playSong) {
       try {
         const response = await fetch('/midi-search?' + params, { signal: controller.signal });
         if (!response.ok) throw new Error('HTTP ' + response.status);
-        const { items, total, pageSize } = await response.json();
+        const { items, total, pageSize, availableSources } = await response.json();
         if (controller.signal.aborted) return;
+        if (availableSources) {
+          for (const option of source.options) {
+            if (option.value) option.hidden = option.disabled = !availableSources.includes(option.value);
+          }
+        }
         previousOffset = Math.max(0, offset - pageSize);
         nextOffset = offset + items.length;
         status.textContent = total ? i18n.t('search.count', offset + 1, nextOffset, total) : i18n.t('search.empty');

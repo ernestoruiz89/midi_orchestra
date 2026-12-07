@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseHTML } from 'linkedom';
 import { availableMidiWorldSongs } from './midiworld-availability.mjs';
+import { zenpiano } from './zenpiano.mjs';
 
 const output = new URL('../server/catalog/', import.meta.url);
 const userAgent = 'MIDIOrchestra/1.0 (https://github.com/ernestoruiz89/midi_orchestra)';
@@ -425,13 +426,14 @@ async function midicn() {
 }
 
 await mkdir(output, { recursive: true });
-const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn, midis101, midiworld, metalmidi, bitmidi, freemidis };
+const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn, midis101, midiworld, metalmidi, bitmidi, freemidis, zenpiano };
 const minimum = {
   mutopia: 1500, wikimedia: 6000, midisaya: 2000, tanner: 40, vgmusic: 27000, midicn: 70000,
-  midis101: 90000, midiworld: 5000, metalmidi: 240, bitmidi: 110000, freemidis: 6000
+  midis101: 90000, midiworld: 5000, metalmidi: 240, bitmidi: 110000, freemidis: 6000, zenpiano: 1
 };
 const requested = process.argv.slice(2);
-const jobs = requested.length ? requested : Object.keys(sources);
+// ZenPiano requires individual score checks and may rate-limit automated clients.
+const jobs = requested.length ? requested : Object.keys(sources).filter(source => source !== 'zenpiano');
 const results = await Promise.allSettled(jobs.map(async source => {
   if (!Object.hasOwn(sources, source)) throw new Error('Unknown source ' + source);
   const songs = await sources[source]();
