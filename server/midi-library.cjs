@@ -14,10 +14,41 @@ function safeName(value, limit) {
 
 // The proxy passes only records from the installed catalog, never caller-supplied path components.
 function libraryPath(song) {
-  const group = song.source === 'vgmusic' ? song.title.split(' — ')[0] : song.artist;
+  let group = song.source === 'vgmusic' ? song.title.split(' — ')[0] : song.artist;
+  // These two indexes often publish only a combined filename, without reliable artist metadata.
+  if (!group && ['bitmidi', 'midis101'].includes(song.source)) {
+    group = song.title.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() || 'Unknown';
+  }
   const key = crypto.createHash('sha256').update(song.url).digest('hex').slice(0, 16);
   const title = safeName(song.title, 52);
   return path.join(root, safeName(song.source, 20), safeName(group, 36), title + ' [' + key + '].mid');
+}
+
+// Preserve a human-readable path for each version while storing identical bytes
+// only once. The hash links are outside the repository and have no .mid extension.
+async function storeLibraryMidi(temp, destination) {
+  const data = await fs.readFile(temp);
+  const hash = crypto.createHash('sha256').update(data).digest('hex');
+  const folder = path.join(root, '.sha256', hash.slice(0, 2));
+  const object = path.join(folder, hash);
+  await fs.mkdir(folder, { recursive: true, mode: 0o750 });
+  try {
+    await fs.link(temp, object);
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      // A locally modified or truncated link must never replace a good download.
+      if (data.equals(await fs.readFile(object))) {
+        await fs.unlink(temp);
+        await fs.link(object, temp);
+      } else {
+        await fs.unlink(object);
+        await fs.link(temp, object);
+      }
+    } else if (!['ENOTSUP', 'EPERM', 'EXDEV'].includes(error.code)) {
+      throw error;
+    }
+  }
+  await fs.rename(temp, destination);
 }
 
 async function validMidi(file, maxBytes) {
@@ -39,4 +70,4 @@ async function validMidi(file, maxBytes) {
   }
 }
 
-module.exports = { libraryPath, validMidi };
+module.exports = { libraryPath, validMidi, storeLibraryMidi };

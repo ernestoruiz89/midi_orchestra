@@ -273,6 +273,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.search-results select {
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 4px 6px;
+  color: var(--text-primary);
+  background: #22222d;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
 .search-results strong, .search-results span {
   display: block;
 }

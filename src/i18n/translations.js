@@ -6,7 +6,7 @@ export const translations = {
   en: {
     search: {
       title: 'Search MIDI', placeholder: 'Song, artist or composer', all: 'All sources',
-      previous: 'Previous', next: 'Next', play: 'Play', retry: 'Retry',
+      previous: 'Previous', next: 'Next', play: 'Play', retry: 'Retry', version: 'Version',
       loading: 'Searching…', playing: 'Loading…',
       count: (start, end, total) => `${start}–${end} of ${total.toLocaleString('en')} results`,
       empty: 'No matches. Try another title, artist or source.',
@@ -331,7 +331,7 @@ export const translations = {
   es: {
     search: {
       title: 'Buscar MIDI', placeholder: 'Canción, artista o compositor', all: 'Todas las fuentes',
-      previous: 'Anterior', next: 'Siguiente', play: 'Reproducir', retry: 'Reintentar',
+      previous: 'Anterior', next: 'Siguiente', play: 'Reproducir', retry: 'Reintentar', version: 'Versión',
       loading: 'Buscando…', playing: 'Cargando…',
       count: (start, end, total) => `${start}–${end} de ${total.toLocaleString('es-NI')} resultados`,
       empty: 'Sin resultados. Prueba con otro título, artista o fuente.',

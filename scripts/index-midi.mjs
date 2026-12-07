@@ -1,6 +1,7 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseHTML } from 'linkedom';
+import { availableMidiWorldSongs } from './midiworld-availability.mjs';
 
 const output = new URL('../server/catalog/', import.meta.url);
 const userAgent = 'MIDIOrchestra/1.0 (https://github.com/ernestoruiz89/midi_orchestra)';
@@ -21,6 +22,124 @@ async function read(url) {
       await delay(1000 * Math.max(retryAfter, 2 ** (attempt + 1)));
     }
   }
+}
+
+async function midiworld() {
+  // The public search lists 30 songs per page and links directly to each download ID.
+  const origin = 'https://www.midiworld.com';
+  const songs = [];
+  let page = origin + '/search/?q=%25';
+  const visited = new Set();
+  while (page) {
+    if (visited.has(page)) throw new Error('Repeated MIDIWorld page: ' + page);
+    visited.add(page);
+    const { document } = parseHTML(await read(page));
+    const links = document.querySelectorAll('a[href*="/download/"]');
+    if (!links.length) throw new Error('Missing MIDIWorld listings: ' + page);
+    for (const link of links) {
+      const url = new URL(link.href, page);
+      if (url.origin !== origin || !/^\/download\/\d+$/.test(url.pathname)) continue;
+      const label = clean(link.previousSibling?.textContent || '').replace(/\s*-$/, '').trim();
+      // Only the final group names the artist. Earlier groups often name an arrangement.
+      const parts = label.match(/^(?:(.+)\s+)?\(((?:[^()]|\([^()]*\))+)\)$/);
+      const title = parts ? (parts[1] || 'MIDIWorld #' + url.pathname.split('/').pop()) : label;
+      if (title) songs.push({ title: clean(title), artist: clean(parts?.[2] || ''), url: url.href, page });
+    }
+    const next = Array.from(document.querySelectorAll('a.nomark')).find(a => /next/i.test(a.textContent));
+    if (!next) break;
+    const target = new URL(next.getAttribute('href'), page);
+    if (target.origin !== origin || !/^\/search\/\d+\/$/.test(target.pathname)) throw new Error('Unexpected MIDIWorld page');
+    target.searchParams.set('q', '%');
+    page = target.href;
+    if (visited.size % 50 === 0) console.log('MIDIWorld pages', visited.size);
+    await delay(350);
+  }
+  return availableMidiWorldSongs(songs, userAgent);
+}
+
+async function metalmidi() {
+  const origin = 'https://metal-midi.grahamdowney.com';
+  const artists = {
+    blacksabbath: 'Black Sabbath', carcass: 'Carcass', cob: 'Children of Bodom', cof: 'Cradle of Filth',
+    judaspriest: 'Judas Priest', megadeth: 'Megadeth', metallica: 'Metallica', OMC: "Old Man's Child",
+    other: 'Overkill', ozzy: 'Ozzy Osbourne', pantera: 'Pantera', sepultura: 'Sepultura',
+    slayer: 'Slayer', TON: 'Type O Negative'
+  };
+  const songs = [];
+  for (const path of ['/midi.html', '/isanmusic.webs.com/metallica.html']) {
+    const page = origin + path;
+    const { document } = parseHTML((await read(page)).replace(/\bHREF=/g, 'href='));
+    for (const a of document.querySelectorAll('a[href]')) {
+      const url = new URL(a.href.replace(/(?:%20|\s)+$/gi, ''), page);
+      const artist = artists[url.pathname.match(/\/midi\/([^/]+)\//)?.[1]];
+      if (url.origin !== origin || !artist || !midiExtension.test(url.pathname)) continue;
+      songs.push({ title: clean(a.textContent), artist, url: url.href, page });
+    }
+  }
+  return songs;
+}
+
+async function bitmidi() {
+  // Index page metadata from the publisher's three XML maps. Never crawl the uploads directory.
+  const origin = 'https://bitmidi.com';
+  const locations = xml => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].replaceAll('&amp;', '&'));
+  const songs = [];
+  for (const sitemap of locations(await read(origin + '/sitemap.xml'))) {
+    if (!/^https:\/\/bitmidi\.com\/sitemap-\d+\.xml$/.test(sitemap)) continue;
+    for (const page of locations(await read(sitemap))) {
+      const url = new URL(page);
+      if (url.origin !== origin || !/^\/[\w-]+$/.test(url.pathname) || url.pathname === '/about') continue;
+      const title = url.pathname.slice(1).replace(/-mid(?=$|-\d+$)/, '').replace(/[-_]+/g, ' ')
+        .trim().replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      if (title) songs.push({ title, artist: '', page });
+    }
+  }
+  return songs;
+}
+
+async function midis101() {
+  const origin = 'https://midis101.com';
+  const first = parseHTML(await read(origin + '/search/%20')).document;
+  const last = Array.from(first.querySelectorAll('a.page-link')).find(a => clean(a.textContent) === 'Last');
+  const pages = Number(last?.href.match(/\/pg-(\d+)$/)?.[1]);
+  if (!pages) throw new Error('Missing Midis101 pagination');
+  const cache = new URL('../../node_modules/.cache/midi-index/midis101/', output);
+  await mkdir(cache, { recursive: true });
+  // Checkpoint parsed listings. Repeated runs resume interrupted work without downloading music.
+  const version = first.querySelector('a[href^="/free-midi/"]').href.match(/\/free-midi\/(\d+)/)[1];
+  const rows = [];
+  let next = 1;
+  let finished = 0;
+  let failed;
+  async function worker() {
+    while (!failed && next <= pages) {
+      const page = next++;
+      const file = new URL(version + '-' + page + '.json', cache);
+      try {
+        rows[page] = JSON.parse(await readFile(file, 'utf8'));
+      } catch {
+        const doc = page === 1 ? first : parseHTML(await read(new URL(last.href.replace(/\d+$/, page), origin))).document;
+        const songs = [];
+        for (const a of doc.querySelectorAll('a[href^="/free-midi/"]')) {
+          const slug = a.href.slice('/free-midi/'.length);
+          if (!/^\d+[-\w%+.]*$/.test(slug)) throw new Error('Unexpected Midis101 slug: ' + slug);
+          const title = clean(a.textContent) || slug;
+          songs.push({ title, artist: '', page: origin + a.href, url: origin + '/download/' + slug });
+        }
+        if (!songs.length) throw new Error('Empty Midis101 page ' + page);
+        rows[page] = songs;
+        await writeFile(file, JSON.stringify(songs));
+        await delay(300);
+      }
+      if (++finished % 100 === 0) console.log('Midis101 pages', finished, '/', pages);
+    }
+  }
+  await Promise.all([0, 230, 460].map(async ms => {
+    await delay(ms);
+    try { await worker(); } catch (error) { failed = error; }
+  }));
+  if (failed) throw failed;
+  return rows.flat();
 }
 
 async function mutopia() {
@@ -213,8 +332,11 @@ async function midicn() {
 }
 
 await mkdir(output, { recursive: true });
-const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn };
-const minimum = { mutopia: 1500, wikimedia: 6000, midisaya: 2000, tanner: 40, vgmusic: 27000, midicn: 70000 };
+const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn, midis101, midiworld, metalmidi, bitmidi };
+const minimum = {
+  mutopia: 1500, wikimedia: 6000, midisaya: 2000, tanner: 40, vgmusic: 27000, midicn: 70000,
+  midis101: 90000, midiworld: 5000, metalmidi: 240, bitmidi: 110000
+};
 const requested = process.argv.slice(2);
 const jobs = requested.length ? requested : Object.keys(sources);
 const results = await Promise.allSettled(jobs.map(async source => {

@@ -76,9 +76,8 @@ export function bindMidiSearch(playSong) {
     }
   }
 
-  function resultRow(song) {
-    const row = document.createElement('li');
-    const info = document.createElement('div');
+  function describeSong(info, song) {
+    info.replaceChildren();
     const title = document.createElement('strong');
     title.textContent = song.title;
     info.append(title);
@@ -96,12 +95,34 @@ export function bindMidiSearch(playSong) {
       info.append(externalLink(labels.get(song.source), song.page));
     }
     if (song.license) info.append(' · ', licenseCredit(song.license));
+  }
+
+  function resultRow({ alternatives = [], ...song }) {
+    const row = document.createElement('li');
+    const body = document.createElement('div');
+    const info = document.createElement('div');
     const button = document.createElement('button');
+    body.append(info);
     button.className = 'btn btn-secondary';
     button.textContent = i18n.t('search.play');
-    button.setAttribute('aria-label', button.textContent + ' ' + song.title);
+    function selectSong(selected) {
+      song = selected;
+      describeSong(info, song);
+      button.setAttribute('aria-label', button.textContent + ' ' + song.title);
+    }
+    selectSong(song);
+    if (alternatives.length) {
+      const versions = [song, ...alternatives];
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', i18n.t('search.version') + ' · ' + song.title);
+      versions.forEach((item, index) => {
+        select.add(new Option(labels.get(item.source) + ' · ' + (index + 1) + '/' + versions.length, index));
+      });
+      select.addEventListener('change', () => selectSong(versions[select.selectedIndex]));
+      body.append(select);
+    }
     button.addEventListener('click', () => play(song, button));
-    row.append(info, button);
+    row.append(body, button);
     return row;
   }
 
