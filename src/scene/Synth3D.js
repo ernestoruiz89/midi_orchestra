@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { animateKey, batchRestingKeys, restKey } from './KeyboardInstances.js';
 
 /**
  * Synth3D: Multi-Tier Electronic Synthesizer Workstation matching MIDIJam:
@@ -352,6 +353,8 @@ export class Synth3D {
 
     let whiteIdx = 0;
     const whitePositions = {};
+    const whiteGeometry = new THREE.BoxGeometry(keyWidth * 0.92, 0.018, keyLen);
+    const blackGeometry = new THREE.BoxGeometry(0.011, 0.016, 0.085);
 
     // White keys
     for (let midi = 36; midi <= 84; midi++) {
@@ -360,9 +363,8 @@ export class Synth3D {
         const x = startX + whiteIdx * keyWidth;
         whitePositions[midi] = x;
 
-        const geom = new THREE.BoxGeometry(keyWidth * 0.92, 0.018, keyLen);
         const mat = this.whiteKeyMaterial.clone();
-        const mesh = new THREE.Mesh(geom, mat);
+        const mesh = new THREE.Mesh(whiteGeometry, mat);
         mesh.position.set(x, 0.009, keyLen / 2);
         mesh.castShadow = true;
         keybedGroup.add(mesh);
@@ -377,9 +379,8 @@ export class Synth3D {
       const isBlack = [1, 3, 6, 8, 10].includes(midi % 12);
       if (isBlack && whitePositions[midi - 1] !== undefined && whitePositions[midi + 1] !== undefined) {
         const x = (whitePositions[midi - 1] + whitePositions[midi + 1]) / 2;
-        const geom = new THREE.BoxGeometry(0.011, 0.016, 0.085);
         const mat = this.blackKeyMaterial.clone();
-        const mesh = new THREE.Mesh(geom, mat);
+        const mesh = new THREE.Mesh(blackGeometry, mat);
         mesh.position.set(x, 0.020, 0.085 / 2);
         mesh.castShadow = true;
         keybedGroup.add(mesh);
@@ -388,6 +389,7 @@ export class Synth3D {
       }
     }
 
+    batchRestingKeys(keybedGroup, this.keys, this.whiteKeyMaterial, this.blackKeyMaterial);
     this.bodyGroup.add(keybedGroup);
   }
 
@@ -397,6 +399,7 @@ export class Synth3D {
     // 1. Key LED Glow & Press
     const key = this.keys[midiPitch] || this.keys[60];
     if (key) {
+      animateKey(key);
       gsap.killTweensOf(key.mesh.position);
       gsap.killTweensOf(key.material);
 
@@ -420,7 +423,8 @@ export class Synth3D {
       gsap.to(key.material, {
         emissiveIntensity: 0,
         duration: 0.45,
-        ease: 'power2.out'
+        ease: 'power2.out',
+        onComplete: () => restKey(key)
       });
     }
 
@@ -452,6 +456,16 @@ export class Synth3D {
         ease: 'power1.out'
       });
     });
+  }
+
+  reset() {
+    for (const key of Object.values(this.keys)) {
+      if (!key.mesh.visible) continue;
+      gsap.killTweensOf([key.mesh.position, key.material]);
+      key.mesh.position.y = key.baseY;
+      key.material.emissiveIntensity = 0;
+      restKey(key);
+    }
   }
 
   onNoteOff(midiPitch) {}

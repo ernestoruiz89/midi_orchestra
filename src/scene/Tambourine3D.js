@@ -103,6 +103,8 @@ export class Tambourine3D {
     // B. Natural calfskin head over top
     const headGeom = new THREE.CircleGeometry(radius - 0.002, 36);
     const head = new THREE.Mesh(headGeom, this.headMaterial);
+    this.head = head;
+    this.headCenter = new THREE.Vector3();
     head.rotation.x = -Math.PI / 2;
     head.position.y = hoopHeight / 2;
     head.receiveShadow = true;
@@ -253,6 +255,21 @@ export class Tambourine3D {
 
     // Trigger bright sparkle burst from jingles
     this._triggerSparkles(vel);
+  }
+
+  updateDetail(camera, height, focused) {
+    // Three renders the entire opaque scene a second time for transmission.
+    // For a small, zero-thickness drumhead, composite the transmitted light
+    // directly over the stage. Keep full optical transmission in close-ups.
+    this.headCenter.setFromMatrixPosition(this.head.matrixWorld);
+    const distance = Math.max(0.01, camera.position.distanceTo(this.headCenter));
+    const pixels = this.head.geometry.parameters.radius * height /
+      (distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const optical = this.headMaterial.transmission > 0;
+    const close = focused || pixels > (optical ? 64 : 80);
+    if (close === optical) return;
+    this.headMaterial.transmission = close ? 0.35 : 0;
+    this.headMaterial.opacity = close ? 0.92 : 0.92 * (1 - 0.35);
   }
 
   onNoteOff() {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { animateKey, batchRestingKeys, restKey } from './KeyboardInstances.js';
 
 /**
  * Piano3D builds the iconic MIDIJam multi-tier stage keyboard workstation:
@@ -598,6 +599,8 @@ export class Piano3D {
 
     let whiteKeyIndex = 0;
     const whiteKeyPositions = {};
+    const whiteGeometry = new THREE.BoxGeometry(whiteKeyWidth * 0.94, whiteKeyHeight, whiteKeyLength);
+    const blackGeometry = new THREE.BoxGeometry(blackKeyWidth, blackKeyHeight, blackKeyLength);
 
     // 1. Create 52 White Keys with crisp dark side seams
     for (let midi = 21; midi <= 108; midi++) {
@@ -611,12 +614,11 @@ export class Piano3D {
         const pivotGroup = new THREE.Group();
         pivotGroup.position.set(xPos, 0, 0);
 
-        const keyGeom = new THREE.BoxGeometry(whiteKeyWidth * 0.94, whiteKeyHeight, whiteKeyLength);
         const keyMat = this.whiteKeyMaterial.clone();
 
         // 6-face multi-material: sides (+X, -X) are dark charcoal to prevent visual merging;
         // top (+Y) and front (+Z) are mineral ivory; under faces are dark.
-        const keyMesh = new THREE.Mesh(keyGeom, [
+        const keyMesh = new THREE.Mesh(whiteGeometry, [
           this.keySideMaterial, // +X (right side seam)
           this.keySideMaterial, // -X (left side seam)
           keyMat,               // +Y (top ivory playing surface)
@@ -659,9 +661,8 @@ export class Piano3D {
         const pivotGroup = new THREE.Group();
         pivotGroup.position.set(xPos, whiteKeyHeight * 0.72, 0);
 
-        const keyGeom = new THREE.BoxGeometry(blackKeyWidth, blackKeyHeight, blackKeyLength);
         const keyMat = this.blackKeyMaterial.clone();
-        const keyMesh = new THREE.Mesh(keyGeom, keyMat);
+        const keyMesh = new THREE.Mesh(blackGeometry, keyMat);
         keyMesh.position.set(0, blackKeyHeight / 2, blackKeyLength / 2);
         keyMesh.castShadow = true;
 
@@ -678,6 +679,8 @@ export class Piano3D {
         };
       }
     }
+
+    batchRestingKeys(keybedGroup, this.keyMeshes, this.whiteKeyMaterial, this.blackKeyMaterial);
   }
 
   /**
@@ -1079,6 +1082,7 @@ export class Piano3D {
     const keyData = this.keyMeshes[midiPitch];
     if (!keyData) return;
 
+    animateKey(keyData);
     keyData.activeCount++;
     this.activeNoteCount++;
     const vel = THREE.MathUtils.clamp(velocity, 0, 1);
@@ -1126,7 +1130,7 @@ export class Piano3D {
   reset() {
     this.ccSustainActive = false;
     for (const [pitch, key] of Object.entries(this.keyMeshes)) {
-      if (key.activeCount || key.pivot.rotation.x || key.mat.emissiveIntensity) {
+      if (key.pivot.visible) {
         this.onNoteOff(Number(pitch), true);
       }
     }
@@ -1149,12 +1153,16 @@ export class Piano3D {
         keyData.pivot.rotation.x = 0;
         keyData.mat.emissiveIntensity = 0;
         keyData.mat.color.setHex(keyData.baseColor);
+        restKey(keyData);
       } else {
         // A damped return leaves a clear gap between staccato notes.
         gsap.to(keyData.pivot.rotation, { x: 0, duration: 0.055, ease: 'power2.out' });
         gsap.to(keyData.mat, { emissiveIntensity: 0, duration: 0.055, ease: 'power2.out' });
         const base = new THREE.Color(keyData.baseColor);
-        gsap.to(keyData.mat.color, { r: base.r, g: base.g, b: base.b, duration: 0.055, ease: 'power2.out' });
+        gsap.to(keyData.mat.color, {
+          r: base.r, g: base.g, b: base.b, duration: 0.055, ease: 'power2.out',
+          onComplete: () => restKey(keyData)
+        });
       }
     }
 

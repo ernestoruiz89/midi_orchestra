@@ -14,6 +14,28 @@ globalThis.sampleRate = 44100;
 globalThis.currentTime = 0;
 globalThis.localStorage = { getItem() { return null; } };
 globalThis.window = { localStorage, matchMedia: () => ({ matches: false }) };
+
+// GM routing must work without allocating any of the Tone fallback buses.
+const startup = new SoundEngine();
+startup.initialized = true;
+startup._routeGmSynthChannels([
+  { channel: 1, instrument: 'guitar_2', instanceId: 'guitar_2' },
+  { channel: 2, instrument: 'bass' },
+  { channel: 3, instrument: 'unknown' }
+]);
+assert.deepEqual(startup.gmChannelBuses.slice(1, 4), ['guitar', 'bass', 'piano']);
+assert.equal(startup.gmChannelInstances[1], 'guitar_2');
+assert.equal(startup.gmChannelBuses[9], 'drums');
+let fallbackBuilds = 0;
+startup._initializeFallback = async () => { fallbackBuilds++; };
+startup._loadUnifiedGmSynth = async () => true;
+await startup.prepareTrackInstruments([]);
+assert.equal(fallbackBuilds, 0);
+startup._loadUnifiedGmSynth = async () => false;
+await Promise.all([startup.prepareTrackInstruments([]), startup.prepareTrackInstruments([])]);
+await startup.prepareTrackInstruments([]);
+assert.equal(fallbackBuilds, 1);
+
 await import('../public/audio/spessasynth_processor.min.js');
 const processor = new Processor({ processorOptions: { oneOutput: false } });
 const synth = processor.core.synthesizer;

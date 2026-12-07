@@ -18,7 +18,9 @@ const INSTRUMENT_SHOW_AFTER_SECONDS = 2;
 // MIDI audio must use its own timer or every event accumulated in the hidden
 // interval will fire in one noisy burst when the tab becomes visible again.
 const AUDIO_TIMER_INTERVAL_MS = 25;
-const AUDIO_LOOKAHEAD_SECONDS = 0.15;
+// Leave enough buffered music for several expensive WebGL frames, including
+// the first appearance of a model. Transport changes flush this queue.
+const AUDIO_LOOKAHEAD_SECONDS = 0.4;
 const MAX_AUDIO_CATCH_UP_SECONDS = 0.2;
 const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // Modulation, volume, pan, expression, pedals and effects sends are absolute

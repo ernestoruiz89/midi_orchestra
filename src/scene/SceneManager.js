@@ -99,6 +99,7 @@ export class SceneManager {
       if (assigned.has(key)) continue;
       removed.push(instrument);
       delete this.allInstruments[key];
+      this.instrumentDetails.get(key).detachLights();
       this.instrumentDetails.delete(key);
       this.instrumentHomeTransforms.delete(key);
     }
@@ -107,15 +108,16 @@ export class SceneManager {
       if (this.allInstruments[key]) continue;
       const instrument = instrumentFactories[key](this.scene);
       instrument.group.userData.instrumentKey = key;
-      instrument.group.visible = false;
       if (this.isMobilePerformanceMode) {
         instrument.group.traverse(object => {
-          if (object.isLight) object.visible = false;
+          if (object.isLight) object.layers.disableAll();
         });
       }
       this.allInstruments[key] = instrument;
       this.instrumentHomeTransforms.set(key, { y: instrument.group.position.y });
-      this.instrumentDetails.set(key, new InstrumentDetail(instrument.group));
+      const detail = new InstrumentDetail(instrument.group);
+      detail.setVisible(false);
+      this.instrumentDetails.set(key, detail);
     }
   }
 
@@ -132,7 +134,7 @@ export class SceneManager {
 
   setQuality(quality, persist = true) {
     const profiles = {
-      low: { pixelRatio: 1, fps: 30, shadows: false },
+      low: { pixelRatio: 1, fps: 60, shadows: false },
       medium: { pixelRatio: 1.5, fps: 0, shadows: true },
       high: { pixelRatio: 2, fps: 0, shadows: true }
     };
@@ -152,6 +154,7 @@ export class SceneManager {
       this.frontWash.shadow.mapSize.set(shadowSize, shadowSize);
     }
     this.stage.setQuality(quality);
+    this._needsEffectWarmup = true;
     this.renderer.domElement.dataset.quality = quality;
     if (persist) {
       try { localStorage.setItem('midi_orchestra_mobile_quality', quality); } catch {}
@@ -459,6 +462,7 @@ export class SceneManager {
       .join('|');
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;
+    this._needsEffectWarmup = true;
     if (!activeKeys.length) return;
 
     const isSoloPiano = activeKeys.length === 1 && activeKeys[0] === 'piano';
@@ -1166,7 +1170,7 @@ export class SceneManager {
 
     // Update Stage spotlights
     if (this.stage && typeof this.stage.updateSpotlightsForActiveInstruments === 'function') {
-      this.stage.updateSpotlightsForActiveInstruments(activeSet);
+      this.stage.updateSpotlightsForActiveInstruments(activeSet, Object.keys(this.allInstruments));
     }
   }
 
@@ -1191,11 +1195,8 @@ export class SceneManager {
         .find(key => presetName === key || presetName.startsWith(`${key}_`)) || null;
     }
 
-    for (const key in this.allInstruments) {
-      const instObj = this.allInstruments[key];
-      if (instObj && instObj.group) {
-        instObj.group.visible = activeSet.has(key) || key === focusedInstrument;
-      }
+    for (const [key, detail] of this.instrumentDetails) {
+      detail.setVisible(activeSet.has(key) || key === focusedInstrument);
     }
   }
 
@@ -1350,7 +1351,68 @@ export class SceneManager {
       }
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this._needsEffectWarmup && this.instrumentDetails.size) {
+      this._needsEffectWarmup = false;
+      this._renderFirstFrame();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  _renderFirstFrame() {
+    // Three defers shader reflection and shadow programs to the first draw.
+    // Include one example of each dormant effect outside the camera and all
+    // shadow frusta for this frame only. No second scene pass is needed.
+    const effects = new THREE.Group();
+    effects.position.y = -1000;
+    const seen = new Set();
+    const keyRows = [];
+    const meshes = [];
+    const collect = (object, hidden = false) => {
+      hidden ||= !object.visible;
+      if ((hidden || object.isInstancedMesh) && object.isMesh) {
+        const mat = Array.isArray(object.material) ? object.material[0] : object.material;
+        const key = [mat.type, mat.side, mat.transparent, mat.toneMapped, mat.vertexColors,
+          !!mat.map, !!mat.clearcoat, object.isInstancedMesh, Array.isArray(object.material),
+          object.castShadow].join('/');
+        if (!mat.transmission && !seen.has(key)) {
+          seen.add(key);
+          const sample = object.clone(false);
+          sample.visible = true;
+          sample.frustumCulled = false;
+          (sample.isInstancedMesh ? keyRows : meshes).push(sample);
+        }
+      }
+      for (const child of object.children) collect(child, hidden);
+    };
+    for (const instrument of Object.values(this.allInstruments)) {
+      if (!instrument.group.visible && instrument.updateDetail) {
+        instrument.group.updateWorldMatrix(true, true);
+        instrument.updateDetail(this.camera, this.container.clientHeight, false);
+      }
+      collect(instrument.group);
+    }
+    const fixture = this.stage.spotlights[0];
+    if (this.stage.effectsEnabled) collect(fixture.beam, true);
+    collect(fixture.lens, true);
+    // Three shares one depth material. Exercise both transitions between
+    // resting key instances and the regular casters on stage (including the
+    // double-sided monitor cabinets at the start of each shadow pass).
+    if (keyRows.length) effects.add(keyRows.pop());
+    effects.add(...meshes, ...keyRows);
+    // Submit the variants together so the GPU can compile them in parallel.
+    this.renderer.compile(effects, this.camera, this.scene);
+    this.scene.add(effects);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.scene.remove(effects);
+      for (const sample of effects.children) {
+        // Only instance buffers belong to the samples. Geometry and materials
+        // are shared with the live instruments.
+        if (sample.isInstancedMesh) sample.dispose();
+      }
+    }
   }
 
   _updateInstrumentDetail() {
@@ -1363,6 +1425,7 @@ export class SceneManager {
       if (!detail.group.visible) continue;
       const focused = preset === key || preset?.startsWith(`${key}_`);
       detail.update(this.camera, height, focused);
+      this.allInstruments[key].updateDetail?.(this.camera, height, focused);
     }
   }
 }

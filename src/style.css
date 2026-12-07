@@ -703,18 +703,34 @@ body {
 }
 
 #btn-light-show.active {
+  position: relative;
   background: linear-gradient(135deg, rgba(255, 200, 0, 0.25), rgba(255, 0, 200, 0.25));
   border-color: #ffc800;
   color: #ffc800;
   font-weight: 700;
-  box-shadow: 0 0 14px rgba(255, 200, 0, 0.4);
+  box-shadow: 0 0 8px rgba(255, 200, 0, 0.3);
+}
+
+/* Composite pre-painted glows instead of repainting a blur on each beat. */
+#btn-light-show.active::before,
+#btn-light-show.active::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 16px rgba(255, 0, 200, 0.5);
   animation: pulseLightShow 2s infinite ease-in-out;
 }
 
+#btn-light-show.active::after {
+  box-shadow: 0 0 16px rgba(0, 200, 255, 0.5);
+  animation-delay: -1.333s;
+}
+
 @keyframes pulseLightShow {
-  0%, 100% { box-shadow: 0 0 8px rgba(255, 200, 0, 0.3); }
-  33% { box-shadow: 0 0 16px rgba(255, 0, 200, 0.5); }
-  66% { box-shadow: 0 0 16px rgba(0, 200, 255, 0.5); }
+  0%, 66%, 100% { opacity: 0; }
+  33% { opacity: 1; }
 }
 
 .project-links {

@@ -296,20 +296,15 @@ export class SoundEngine {
 
   async init() {
     if (this.initialized) return;
-    // A second Play or search result can arrive while the first reverb is
-    // still being generated. Build only one graph on the shared context.
-    if (!this._initializing) {
-      this._initializing = this._initializeAudio().finally(() => {
-        this._initializing = null;
-      });
-    }
-    return this._initializing;
+    // Autoplay can leave resume() pending until a user gesture. Each Play
+    // must be able to resume the context from its own click handler.
+    await Tone.start();
+    if (this.initialized) return;
+    this.initialized = true;
+    if (!this.midiAccess) this.initWebMidi();
   }
 
-  async _initializeAudio() {
-    await Tone.start();
-    const ctx = Tone.getContext().rawContext;
-
+  async _initializeFallback(ctx) {
     // Master studio mastering effects rack
     this.limiter = new Tone.Limiter(-1).toDestination();
 
@@ -335,7 +330,7 @@ export class SoundEngine {
       preDelay: 0.015,
       wet: 0.12
     }).connect(this.compressor);
-    await this.reverb.generate();
+    await this.reverb.ready;
 
     this.chorus = new Tone.Chorus({
       frequency: 1.2,
@@ -362,13 +357,7 @@ export class SoundEngine {
     // the configured startup master level explicitly.
     this.setMasterVolume(this.masterVolume);
 
-    this.initialized = true;
-
-    // The unified GM bank is loaded on the first Play action. Keeping this
-    // lazy avoids downloading/parsing a 31 MB SoundFont before user input.
-
-    // Attempt to detect Web MIDI API outputs
-    this.initWebMidi();
+    await this._loadInitialSoundfonts(ctx);
   }
 
   /**
@@ -582,9 +571,11 @@ export class SoundEngine {
 
     const percCompressorSet = new Set(['drums', 'bass', 'doubleBass', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'timpani', 'clap']);
 
+    const anySolo = Object.values(this.solo).some(Boolean);
     instrumentNames.forEach(inst => {
+      const silent = this.muted[inst] || (anySolo && !this.solo[inst]);
       const channel = new Tone.Channel({
-        volume: Tone.gainToDb(this.volumes[inst] ?? 0.85),
+        volume: silent ? -Infinity : Tone.gainToDb(this.volumes[inst] ?? 0.85),
         pan: this._getStereoPan(inst)
       }).connect(percCompressorSet.has(inst) ? this.compressor : this.chorus);
 
@@ -670,13 +661,17 @@ export class SoundEngine {
           };
       console.log(`Loading GeneralUser GS ${soundBankConfig.label}...`);
 
-      await nativeContext.audioWorklet.addModule('/audio/spessasynth_processor.min.js?v=4.3.14-1');
-
-      const response = await fetch(soundBankConfig.url);
-      if (!response.ok) {
-        throw new Error(`SoundFont request failed (${response.status})`);
-      }
-      const soundBank = await response.arrayBuffer();
+      const bankRequest = new AbortController();
+      const [soundBank] = await Promise.all([
+        fetch(soundBankConfig.url, { signal: bankRequest.signal }).then(response => {
+          if (!response.ok) throw new Error(`SoundFont request failed (${response.status})`);
+          return response.arrayBuffer();
+        }),
+        nativeContext.audioWorklet.addModule('/audio/spessasynth_processor.min.js?v=4.3.14-1')
+      ]).catch(error => {
+        bankRequest.abort();
+        throw error;
+      });
 
       const synth = new WorkletSynthesizer(nativeContext, {
         oneOutput: false,
@@ -782,7 +777,7 @@ export class SoundEngine {
     trackInfos.forEach(track => {
       const channel = Math.max(0, Math.min(15, Number(track.channel) || 0));
       const baseInstrument = String(track.instrument || 'piano').split('_')[0];
-      const bus = this.nativeInputs?.[baseInstrument] ? baseInstrument : 'piano';
+      const bus = Object.hasOwn(this.volumes, baseInstrument) ? baseInstrument : 'piano';
 
       // A standard MIDI channel represents one instrument at a time. If a
       // malformed file shares it between tracks, keep the first stable route.
@@ -931,8 +926,13 @@ export class SoundEngine {
     const gmReady = await this._loadUnifiedGmSynth(ctx, trackInfos);
     if (gmReady) return;
 
-    // Compatibility fallback for browsers without AudioWorklet support.
-    await this._loadInitialSoundfonts(ctx);
+    // Play and a song change may both arrive while the compatibility rack
+    // is loading. Only build its reverb, PCM kit and voices once, on demand.
+    this._fallbackReady ??= this._initializeFallback(ctx).catch(error => {
+      this._fallbackReady = null;
+      throw error;
+    });
+    await this._fallbackReady;
 
     const neededPrograms = trackInfos
       .map(t => t.programNumber)

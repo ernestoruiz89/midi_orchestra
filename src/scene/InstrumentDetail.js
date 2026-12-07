@@ -6,12 +6,16 @@ import gsap from 'gsap';
 export class InstrumentDetail {
   constructor(group) {
     this.group = group;
+    this.localLights = group.children
+      .filter(child => child.isPointLight && child.visible && child.layers.mask)
+      .map(light => ({ light, intensity: light.intensity }));
     this.parts = [];
     this.center = new THREE.Vector3();
     this.scale = new THREE.Vector3();
     group.updateWorldMatrix(true, true);
     group.traverse(mesh => {
       if (!mesh.isMesh || !mesh.geometry || Array.isArray(mesh.material)) return;
+      if (mesh.isInstancedMesh || mesh.userData.keyboardKey) return;
       // Translucent note markers, air effects and glows must keep animating.
       if (mesh.material.transparent || mesh.material.isMeshBasicMaterial) return;
       const geometry = mesh.geometry;
@@ -23,6 +27,22 @@ export class InstrumentDetail {
         this.parts.push({ mesh, sphere: geometry.boundingSphere, mask: mesh.layers.mask, hidden: false });
       }
     });
+  }
+
+  setVisible(visible) {
+    this.group.visible = visible;
+    // Removing a point light changes the shader for every mesh on stage.
+    // During a rest, keep the piano and harmonica lights in the scene at zero
+    // intensity. Reparenting with add() preserves their local offsets.
+    for (const { light, intensity } of this.localLights) {
+      const parent = visible ? this.group : this.group.parent;
+      if (parent && light.parent !== parent) parent.add(light);
+      light.intensity = visible ? intensity : 0;
+    }
+  }
+
+  detachLights() {
+    for (const { light } of this.localLights) light.removeFromParent();
   }
 
   update(camera, viewportHeight, forceFullDetail = false) {
@@ -55,6 +75,7 @@ export function releaseInstruments(instruments, scene) {
 
   const visit = (root, retained) => root.traverse(object => {
     if (!retained) {
+      if (object.isInstancedMesh) object.dispose();
       targets.add(object);
       targets.add(object.position);
       targets.add(object.rotation);

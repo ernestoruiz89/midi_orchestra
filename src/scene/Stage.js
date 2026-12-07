@@ -61,6 +61,18 @@ export class Stage {
       metalness: 0.18
     });
 
+    // The deck covers much of the screen. Outside a spotlight's cone Three
+    // sets directLight.color to zero, but still evaluates the full BRDF.
+    // Skip just that zero contribution, keeping all lit pixels and shadows.
+    const deckLights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+      'RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,'
+    );
+    for (const material of [this.floorMaterial, this.stageTrimMaterial]) {
+      material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', deckLights);
+      };
+    }
+
     this.trussMaterial = new THREE.MeshStandardMaterial({
       color: 0x666670,
       roughness: 0.3,
@@ -257,7 +269,7 @@ export class Stage {
       const penumbra = cfg.penumbra !== undefined ? cfg.penumbra : 0.4;
       const spotLight = new THREE.SpotLight(cfg.color, intensity, 18, Math.PI / 5, penumbra, 1.2);
       // Mobile enables at most two show lights in addition to the shared washes.
-      spotLight.visible = !this.mobilePerformanceMode;
+      spotLight.visible = Boolean(cfg.steady);
       spotLight.position.set(0, -0.25, 0);
       spotLight.castShadow = !this.mobilePerformanceMode;
       spotLight.shadow.mapSize.width = this.mobilePerformanceMode ? 512 : 1024;
@@ -307,9 +319,12 @@ export class Stage {
         light: spotLight,
         beam: beamMesh,
         target: targetObj,
+        lastAim: new THREE.Vector3(Infinity, Infinity, Infinity),
         baseTarget: targetObj.position.clone(),
         baseColor: cfg.color,
         baseIntensity: intensity,
+        currentIntensity: intensity,
+        assigned: Boolean(cfg.steady),
         active: Boolean(cfg.steady),
         steady: Boolean(cfg.steady),
         notePulse: 0,
@@ -369,7 +384,7 @@ export class Stage {
     this.group.add(this.dustParticles);
   }
 
-  updateSpotlightsForActiveInstruments(activeSet) {
+  updateSpotlightsForActiveInstruments(activeSet, assignedKeys = activeSet) {
     const spotMap = {
       piano_spot: ['piano', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
@@ -387,23 +402,31 @@ export class Stage {
     const activeFamilies = new Set(
       [...activeSet].map(key => key.replace(/_\d+$/, ''))
     );
+    const assignedFamilies = new Set(
+      [...assignedKeys].map(key => key.replace(/_\d+$/, ''))
+    );
 
     this.spotlights.forEach(spot => {
       const inst = spotMap[spot.name];
       if (inst) {
-        const isVisible = spot.steady || (Array.isArray(inst)
-          ? inst.some(name => activeFamilies.has(name))
-          : activeFamilies.has(inst));
-        spot.active = isVisible;
-        if (!isVisible) {
+        const families = Array.isArray(inst) ? inst : [inst];
+        // Keep the shader's light count stable during rests. An unassigned
+        // fixture never needs a light, and an unlit one needs no shadow pass.
+        spot.assigned = spot.steady || families.some(name => assignedFamilies.has(name));
+        spot.active = spot.steady || families.some(name => activeFamilies.has(name));
+        spot.light.shadow.autoUpdate = spot.active;
+        if (!spot.active) {
+          spot.currentIntensity = 0;
           spot.light.intensity = 0;
           spot.notePulse = 0;
           spot.noteHold = 0;
+          spot.beam.visible = false;
+          spot.lens.visible = false;
+          if (!spot.assigned) spot.light.visible = false;
         }
-        // Beam cones only visible when Light Show is enabled AND instrument is active
-        if (!isVisible) spot.beam.visible = false;
       }
     });
+    this._idleMobileSpot = this.spotlights.find(spot => spot.assigned && !spot.steady);
     this._selectShowSpots();
   }
 
@@ -423,6 +446,9 @@ export class Stage {
   }
 
   _aimSpotlight(spot) {
+    // The rig is fixed. Once a sweep settles, keep the last lens transform.
+    if (spot.lastAim.distanceToSquared(spot.target.position) < 1e-12) return;
+    spot.lastAim.copy(spot.target.position);
     this._lightLocalTarget.copy(spot.target.position);
     spot.group.worldToLocal(this._lightLocalTarget);
     this._lightLocalTarget.sub(spot.head.position).normalize();
@@ -432,7 +458,7 @@ export class Stage {
     spot.light.position.copy(this._lightLocalTarget).multiplyScalar(0.18).add(spot.head.position);
     spot.beam.position.copy(spot.light.position);
     spot.beam.quaternion.copy(this._lightAimQuaternion);
-    spot.light.getWorldPosition(this._lightWorldOrigin);
+    this._lightWorldOrigin.copy(spot.light.position).applyMatrix4(spot.group.matrixWorld);
     this._lightSweepTarget.copy(spot.target.position).sub(this._lightWorldOrigin).normalize();
     const length = THREE.MathUtils.clamp(
       (this._lightWorldOrigin.y - 0.025) / Math.max(0.1, -this._lightSweepTarget.y), 0.1, 16
@@ -510,7 +536,8 @@ export class Stage {
       this.musicEnergy = 0;
       this.spotlights.forEach(spot => {
         spot.light.color.setHex(spot.baseColor);
-        spot.light.intensity = spot.active ? spot.baseIntensity : 0;
+        spot.currentIntensity = spot.active ? spot.baseIntensity : 0;
+        spot.light.intensity = spot.currentIntensity;
         spot.beam.material.color.setHex(spot.baseColor);
         spot.beam.material.opacity = 0;
         spot.beam.visible = false;
@@ -572,8 +599,19 @@ export class Stage {
     });
     if (selectionChanged) this._selectShowSpots();
 
+    const pulseDecay = Math.exp(-delta / 0.3);
+    const energy = Math.sqrt(this.musicEnergy);
+    const sweepPhase = beat * Math.PI / 8;
+    const sweepX = Math.sin(sweepPhase) * 0.8;
+    const sweepZ = Math.cos(sweepPhase) * 0.45;
+    // Mobile medium/high uses one moving spot. Reserve the same slot with
+    // zero intensity between notes so a rest never recompiles the scene.
+    const mobileSpot = this.mobilePerformanceMode && this.effectsEnabled
+      ? (this.lightShowEnabled && playing && this._showSpots[0]) || this._idleMobileSpot
+      : null;
     this.spotlights.forEach((spot, i) => {
-      spot.notePulse *= Math.exp(-delta / 0.3);
+      if (!spot.assigned) return;
+      spot.notePulse *= pulseDecay;
       if (spot.steady) {
         // Steady stage illumination must not follow note envelopes or show cues.
         spot.light.visible = true;
@@ -599,9 +637,8 @@ export class Stage {
       const show = this.lightShowEnabled && spot.active;
       const beamShow = show && spot.showRank >= 0 && playing;
       // Mobile uses one moving light plus the steady central wash, without shadows.
-      spot.light.visible = !this.mobilePerformanceMode || (beamShow && this.effectsEnabled);
+      spot.light.visible = !this.mobilePerformanceMode || mobileSpot === spot;
       // Lift quiet passages without adding a constant glow during silence.
-      const energy = Math.sqrt(this.musicEnergy);
       if (show) {
         const color = i % 2 ? this.showAccent : this.showColor;
         spot.light.color.lerp(color, smooth);
@@ -612,7 +649,8 @@ export class Stage {
       const intensity = spot.active
         ? spot.baseIntensity * (1 + (show ? energy * (0.6 + this.showPulse * 0.9) : 0) + spot.notePulse * 0.3)
         : 0;
-      spot.light.intensity = THREE.MathUtils.lerp(spot.light.intensity, intensity, smooth);
+      spot.currentIntensity = THREE.MathUtils.lerp(spot.currentIntensity, intensity, smooth);
+      spot.light.intensity = this.mobilePerformanceMode && !beamShow ? 0 : spot.currentIntensity;
       // Keep the volumetric cones readable against the dark stage.  The
       // additive material needs a stronger envelope than the spot intensity
       // to remain visible, especially on mobile displays.
@@ -626,13 +664,10 @@ export class Stage {
 
       // One musical phase drives a mirrored sweep across the stage.
       const motion = beamShow && this.effectsEnabled ? 0.35 + energy * 0.65 : 0;
-      const sweepPhase = beat * Math.PI / 8;
       const direction = spot.group.position.x < 0 ? -1 : 1;
-      const sweepWidth = motion * 0.8;
-      const sweepDepth = motion * 0.45;
-      const targetX = motion ? THREE.MathUtils.clamp(spot.baseTarget.x + Math.sin(sweepPhase) * sweepWidth * direction, -7, 7) : spot.baseTarget.x;
+      const targetX = motion ? THREE.MathUtils.clamp(spot.baseTarget.x + sweepX * motion * direction, -7, 7) : spot.baseTarget.x;
       const targetY = spot.baseTarget.y;
-      const targetZ = motion ? THREE.MathUtils.clamp(spot.baseTarget.z + Math.cos(sweepPhase) * sweepDepth, -4, 2.5) : spot.baseTarget.z;
+      const targetZ = motion ? THREE.MathUtils.clamp(spot.baseTarget.z + sweepZ * motion, -4, 2.5) : spot.baseTarget.z;
       this._lightSweepTarget.set(targetX, targetY, targetZ);
       spot.target.position.lerp(this._lightSweepTarget, smooth);
 
