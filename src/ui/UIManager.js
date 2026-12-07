@@ -806,7 +806,11 @@ export class UIManager {
   }
 
   _getMidiUrlFileName(url) {
-    const basename = decodeURIComponent(url.pathname.split('/').pop() || 'shared-midi.mid');
+    // FreeMIDIs shares /Artist/Song/ pages. Each needs a distinct mixer preset key.
+    const name = url.hostname === 'freemidis.net' && url.pathname.endsWith('/')
+      ? url.pathname.slice(1, -1).replace('/', ' - ').replaceAll('_', ' ')
+      : url.pathname.split('/').pop();
+    const basename = decodeURIComponent(name || 'shared-midi.mid');
     return basename.match(/\.(mid|midi|kar)$/i) ? basename : `${basename || 'shared-midi'}.mid`;
   }
 

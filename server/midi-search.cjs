@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const sources = ['mutopia', 'wikimedia', 'midisaya', 'midicn', 'tanner', 'vgmusic',
-  'metalmidi', 'midiworld', 'midis101', 'bitmidi'];
+  'metalmidi', 'midiworld', 'midis101', 'bitmidi', 'freemidis'];
 const pageSize = 20;
 let catalog;
 
@@ -48,6 +48,7 @@ function loadCatalog() {
       const entry = { song, url: remoteUrl };
       playback.set(song.url, entry);
       if (source === 'bitmidi') playback.set(remoteUrl, entry);
+      if (source === 'freemidis') playback.set(song.page.replace(/^https:/, 'http:'), entry);
       const key = identity(song);
       const existing = groups.get(key);
       if (existing) {

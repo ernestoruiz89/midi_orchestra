@@ -10,6 +10,7 @@ const { Transform, pipeline } = require('node:stream');
 const { promisify } = require('node:util');
 const { search, catalogPlayback } = require('./midi-search.cjs');
 const { libraryPath, validMidi, storeLibraryMidi } = require('./midi-library.cjs');
+const { downloadFreeMidi } = require('./freemidis.cjs');
 
 const streamPipeline = promisify(pipeline);
 const host = process.env.HOST || '127.0.0.1';
@@ -57,7 +58,7 @@ async function resolvePublicHost(hostname) {
   return publicAddress;
 }
 
-async function getRemoteResponse(url, redirectsRemaining = 3) {
+async function getRemoteResponse(url, redirectsRemaining = 3, referer) {
   const address = await resolvePublicHost(url.hostname);
   const transport = url.protocol === 'https:' ? https : http;
   const options = {
@@ -79,6 +80,7 @@ async function getRemoteResponse(url, redirectsRemaining = 3) {
     },
     timeout: requestTimeoutMs
   };
+  if (referer) options.headers.Referer = referer;
 
   return new Promise((resolve, reject) => {
     const request = transport.request(options, async response => {
@@ -164,6 +166,9 @@ async function loadMidi(url, song) {
   try {
     if (existing && await validMidi(existing.midi, maxBytes)) {
       await fsp.copyFile(existing.midi, temporaryFile, fs.constants.COPYFILE_EXCL);
+    } else if (song?.source === 'freemidis') {
+      const midi = await downloadFreeMidi(song.page, getRemoteResponse, maxBytes);
+      await fsp.writeFile(temporaryFile, midi, { flag: 'wx', mode: 0o640 });
     } else {
       await downloadMidi(url, temporaryFile);
     }

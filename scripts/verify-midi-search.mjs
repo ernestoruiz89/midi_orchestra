@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { Readable } from 'node:stream';
+import { downloadFreeMidi } from '../server/freemidis.cjs';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile, rm, readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +34,7 @@ try {
 
   let total = 0;
   for (const source of ['mutopia', 'wikimedia', 'midisaya', 'tanner', 'midicn', 'vgmusic',
-    'midiworld', 'metalmidi', 'midis101', 'bitmidi']) {
+    'midiworld', 'metalmidi', 'midis101', 'bitmidi', 'freemidis']) {
     const page = await search({ source });
     assert.ok(first.items.some(row => row.source === source));
     assert.ok(page.items.length && page.items.every(row => row.source === source));
@@ -65,6 +67,19 @@ try {
   assert.equal(catalogPlayback(winnerFile), catalogPlayback(winnerPage));
   assert.equal(catalogPlayback(winnerPage + '?id=123'), undefined);
   assert.equal(catalogPlayback('https://bitmidi.com/uploads/102761.mid?url=http://localhost/'), undefined);
+  const freePage = 'https://freemidis.net/Abba/Dancing_Queen/';
+  const free = await search({ source: 'freemidis', q: 'abba dancing queen' });
+  assert.ok(free.items.some(song => song.url === freePage && song.page === freePage));
+  assert.equal(catalogPlayback(freePage).song.source, 'freemidis');
+  assert.equal(catalogPlayback(freePage.replace('https:', 'http:')), catalogPlayback(freePage));
+  assert.equal(catalogPlayback(freePage + '?redirect=1'), undefined);
+  const variants = await search({ source: 'freemidis', q: 'Prljavo Kazaliste Bijeli Labude' });
+  assert.equal(variants.total, 1);
+  const [version] = variants.items;
+  assert.deepEqual([version, ...version.alternatives].map(song => song.page).sort(), [
+    'https://freemidis.net/Prljavo_Kazaliste/Bijeli_Labude.kar/',
+    'https://freemidis.net/Prljavo_Kazaliste/Bijeli_Labude.mid/'
+  ]);
   assert.ok((await search({ source: 'midis101', q: 'beatles let it be' })).total);
   assert.equal((await search({ source: 'metalmidi', q: 'hit the lights' })).items[0].artist, 'Metallica');
   assert.ok((await search({ source: 'midiworld', q: 'year of the cat' })).items.some(s => s.artist === 'Al Stewart'));
@@ -87,6 +102,27 @@ try {
 
   // Seed the two-hour cache to test promotion, cache cleanup and reuse offline.
   const midi = Buffer.from('4d546864000000060000000100604d54726b0000000400ff2f00', 'hex');
+  // Synthetic RAR4 fixtures: the empty MIDI above as test.kar, then a header
+  // declaring 10,000 uncompressed bytes inside a much smaller archive.
+  const rar = Buffer.from('UmFyIRoHAM+QcwAADQAAAAAAAAA5TnQggCgAGgAAABoAAAACQ0yU3wAAAAAUMAgAIAAAAHRlc3Qua2FyTVRoZAAAAAYAAAABAGBNVHJrAAAABAD/LwDEPXsAQAcA', 'base64');
+  const oversized = Buffer.from('UmFyIRoHAM+QcwAADQAAAAAAAADLKnQggCgAGgAAABAnAAACQ0yU3wAAAAAUMAgAIAAAAHRlc3QubWlkTVRoZAAAAAYAAAABAGBNVHJrAAAABAD/LwDEPXsAQAcA', 'base64');
+  const href = '/midi/Abba/Dancing_Queen.rar';
+  const extract = (data, link = href) => downloadFreeMidi(freePage, (url, redirects, referer) => {
+    assert.equal(redirects, 0);
+    if (!referer) {
+      assert.equal(url.href, freePage);
+      return Readable.from([Buffer.from("<a href='" + link + "'>Download</a>")]);
+    }
+    assert.equal(referer, freePage);
+    assert.equal(url.href, 'https://freemidis.net' + href);
+    return Readable.from([data]);
+  }, 512);
+  assert.deepEqual(Buffer.from(await extract(rar)), midi);
+  await assert.rejects(extract(rar, 'https://example.org/midi/Abba/Dancing_Queen.rar'), /link unavailable/);
+  await assert.rejects(extract(rar, '/midi/Abba/Waterloo.rar'), /link unavailable/);
+  await assert.rejects(extract(Buffer.from('<html>')), /Expected a RAR/);
+  await assert.rejects(extract(Buffer.alloc(513)), /size limit/);
+  await assert.rejects(extract(oversized), /extraction limits/);
   const other = 'https://example.org/another.mid';
   for (const url of [other, catalogPlayback(vg.url).url, winnerFile]) {
     const key = createHash('sha256').update(url).digest('hex');
@@ -126,7 +162,7 @@ try {
   assert.notEqual(libraryPath(vg), libraryPath({ ...vg, url: other }));
   const unsafe = libraryPath({ ...vg, title: '../../CON — bad:file', artist: '../' });
   assert.equal(path.dirname(path.dirname(unsafe)), path.join(process.env.MIDI_LIBRARY_DIR, 'vgmusic'));
-  console.log('MIDI search verified across', first.total, 'distinct results in ten catalogs.');
+  console.log('MIDI search verified across', first.total, 'distinct results in eleven catalogs.');
 } finally {
   clearInterval(cleanup);
   server.close();

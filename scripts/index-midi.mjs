@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseHTML } from 'linkedom';
 import { availableMidiWorldSongs } from './midiworld-availability.mjs';
@@ -22,6 +22,61 @@ async function read(url) {
       await delay(1000 * Math.max(retryAfter, 2 ** (attempt + 1)));
     }
   }
+}
+
+async function freemidis() {
+  const origin = 'https://freemidis.net';
+  const { document } = parseHTML(await read(origin + '/'));
+  const count = Number(document.title.match(/([\d.,]+) Free MIDIs/i)?.[1].replace(/\D/g, ''));
+  const artists = Array.from(document.querySelectorAll('#categorylist a[href]'));
+  if (!count || !artists.length) throw new Error('Missing FreeMIDIs directory');
+  const cache = new URL('../../node_modules/.cache/midi-index/freemidis/', output);
+  await mkdir(cache, { recursive: true });
+  const rows = [];
+  // Resume interrupted runs without reloading artist pages. Only fetch listings.
+  for (let i = 0; i < artists.length; i += 3) {
+    const batch = await Promise.all(artists.slice(i, i + 3).map(async (link, index) => {
+      const path = link.getAttribute('href');
+      if (!/^\/[\w-]+\/$/.test(path)) throw new Error('Unexpected FreeMIDIs artist: ' + path);
+      const file = new URL(count + '-' + path.slice(1, -1) + '.json', cache);
+      try {
+        if (Date.now() - (await stat(file)).mtimeMs < 24 * 60 * 60 * 1000) {
+          return JSON.parse(await readFile(file, 'utf8'));
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+      }
+      await delay(250 * (index + 1));
+      const listing = parseHTML(await read(origin + path)).document;
+      const artist = clean(link.textContent);
+      const songs = Array.from(listing.querySelectorAll('#midilist a[href]'), a => {
+        const href = a.getAttribute('href');
+        const page = new URL(href, origin);
+        if (page.origin !== origin || !page.pathname.startsWith(path) ||
+            !/^\/[^/]+\/[^/]+\/$/.test(page.pathname) || page.search || page.hash) {
+          throw new Error('Unexpected FreeMIDIs song: ' + href);
+        }
+        const title = clean(decodeURIComponent(page.pathname.split('/')[2]).replaceAll('_', ' '));
+        return { title: title || clean(a.textContent), artist, page: page.href };
+      });
+      if (!songs.length) throw new Error('Empty FreeMIDIs listing for ' + artist);
+      await writeFile(file, JSON.stringify(songs));
+      return songs;
+    }));
+    rows.push(...batch.flat());
+    if (i % 150 === 0) console.log('FreeMIDIs artist', i + batch.length, '/', artists.length);
+  }
+  const unique = new Set(rows.map(song => song.page)).size;
+  // The homepage headline lags the individual listings. Keep additional song pages.
+  if (unique < count) throw new Error('Expected at least ' + count + ' FreeMIDIs songs, found ' + unique);
+  for (const song of rows) {
+    // Some artist lists include .kar and .mid versions of the same song.
+    song.title = song.title.replace(midiExtension, '').replace(/\.+$/, '').trim();
+    if (!song.title || !song.artist || !/^https:\/\/freemidis\.net\/[\w-]+\/[\w-][\w.-]*\/$/.test(song.page)) {
+      throw new Error('Invalid FreeMIDIs listing: ' + song.page);
+    }
+  }
+  return rows;
 }
 
 async function midiworld() {
@@ -370,10 +425,10 @@ async function midicn() {
 }
 
 await mkdir(output, { recursive: true });
-const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn, midis101, midiworld, metalmidi, bitmidi };
+const sources = { mutopia, wikimedia, midisaya, tanner, vgmusic, midicn, midis101, midiworld, metalmidi, bitmidi, freemidis };
 const minimum = {
   mutopia: 1500, wikimedia: 6000, midisaya: 2000, tanner: 40, vgmusic: 27000, midicn: 70000,
-  midis101: 90000, midiworld: 5000, metalmidi: 240, bitmidi: 110000
+  midis101: 90000, midiworld: 5000, metalmidi: 240, bitmidi: 110000, freemidis: 6000
 };
 const requested = process.argv.slice(2);
 const jobs = requested.length ? requested : Object.keys(sources);
