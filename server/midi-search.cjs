@@ -36,11 +36,18 @@ function loadCatalog() {
         song.url = song.page;
         remoteUrl = 'https://www.vgmusic.com' + song.file;
         delete song.file;
+      } else if (source === 'bitmidi') {
+        // Keep existing links and library keys stable, even when a page is unavailable.
+        if (!Number.isSafeInteger(song.id) || song.id < 1) continue;
+        remoteUrl = 'https://bitmidi.com/uploads/' + song.id + '.mid';
+        delete song.id;
       }
       // Commons sometimes supplies a license notice or a guessed uploader as the artist.
       if (/^(No machine-readable author|Public domainPublic domain)/i.test(song.artist)) song.artist = '';
       if (playback.has(song.url)) continue;
-      playback.set(song.url, { song, url: remoteUrl });
+      const entry = { song, url: remoteUrl };
+      playback.set(song.url, entry);
+      if (source === 'bitmidi') playback.set(remoteUrl, entry);
       const key = identity(song);
       const existing = groups.get(key);
       if (existing) {

@@ -55,6 +55,16 @@ try {
   const filtered = await search({ q: 'Queen Bohemian Rhapsody', source: 'bitmidi' });
   assert.ok(filtered.items.some(song => song.url === bit.url));
   assert.ok(filtered.items.every(song => [song, ...(song.alternatives || [])].every(s => s.source === 'bitmidi')));
+  const winnerPage = 'https://bitmidi.com/the-winner-takes-it-all-1-mid';
+  const winnerFile = 'https://bitmidi.com/uploads/102761.mid';
+  const winners = await search({ q: 'the winner takes it all 1', source: 'bitmidi' });
+  const winner = winners.items.flatMap(song => [song, ...(song.alternatives || [])])
+    .find(song => song.page === winnerPage);
+  assert.equal(winner.url, winnerPage);
+  assert.equal(catalogPlayback(winner.url).url, winnerFile);
+  assert.equal(catalogPlayback(winnerFile), catalogPlayback(winnerPage));
+  assert.equal(catalogPlayback(winnerPage + '?id=123'), undefined);
+  assert.equal(catalogPlayback('https://bitmidi.com/uploads/102761.mid?url=http://localhost/'), undefined);
   assert.ok((await search({ source: 'midis101', q: 'beatles let it be' })).total);
   assert.equal((await search({ source: 'metalmidi', q: 'hit the lights' })).items[0].artist, 'Metallica');
   assert.ok((await search({ source: 'midiworld', q: 'year of the cat' })).items.some(s => s.artist === 'Al Stewart'));
@@ -78,7 +88,7 @@ try {
   // Seed the two-hour cache to test promotion, cache cleanup and reuse offline.
   const midi = Buffer.from('4d546864000000060000000100604d54726b0000000400ff2f00', 'hex');
   const other = 'https://example.org/another.mid';
-  for (const url of [other, catalogPlayback(vg.url).url]) {
+  for (const url of [other, catalogPlayback(vg.url).url, winnerFile]) {
     const key = createHash('sha256').update(url).digest('hex');
     const file = path.join(process.env.CACHE_DIR, key);
     await writeFile(file + '.mid', midi);
@@ -90,6 +100,10 @@ try {
   assert.equal(external.headers.has('X-MIDI-Library'), false);
   await external.arrayBuffer();
   assert.deepEqual(await readdir(temp), ['cache']);
+  const bitPlay = await play(winnerPage);
+  assert.equal(bitPlay.headers.get('X-MIDI-Library'), 'STORED');
+  assert.deepEqual(Buffer.from(await bitPlay.arrayBuffer()), midi);
+  assert.deepEqual(await readFile(libraryPath(winner)), midi);
   const firstPlay = await play(vg.url);
   assert.equal(firstPlay.headers.get('X-MIDI-Library'), 'STORED');
   assert.deepEqual(Buffer.from(await firstPlay.arrayBuffer()), midi);
@@ -101,6 +115,11 @@ try {
   assert.equal((await stat(alias)).ino, (await stat(libraryPath(vg))).ino);
   assert.deepEqual(await readFile(alias), midi);
   for (const name of await readdir(process.env.CACHE_DIR)) await rm(path.join(process.env.CACHE_DIR, name));
+  for (const url of [winnerFile, winnerPage]) {
+    const cached = await play(url);
+    assert.equal(cached.headers.get('X-MIDI-Library'), 'HIT');
+    assert.deepEqual(Buffer.from(await cached.arrayBuffer()), midi);
+  }
   const repeat = await play(vg.url);
   assert.equal(repeat.headers.get('X-MIDI-Library'), 'HIT');
   assert.deepEqual(Buffer.from(await repeat.arrayBuffer()), midi);

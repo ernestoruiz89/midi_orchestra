@@ -80,21 +80,59 @@ async function metalmidi() {
 }
 
 async function bitmidi() {
-  // Index page metadata from the publisher's three XML maps. Never crawl the uploads directory.
+  // The sitemap only has page URLs. Capture the matching download IDs from
+  // BitMidi's paginated metadata so playback never needs to scrape a song page.
   const origin = 'https://bitmidi.com';
-  const locations = xml => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].replaceAll('&amp;', '&'));
-  const songs = [];
-  for (const sitemap of locations(await read(origin + '/sitemap.xml'))) {
-    if (!/^https:\/\/bitmidi\.com\/sitemap-\d+\.xml$/.test(sitemap)) continue;
-    for (const page of locations(await read(sitemap))) {
-      const url = new URL(page);
-      if (url.origin !== origin || !/^\/[\w-]+$/.test(url.pathname) || url.pathname === '/about') continue;
-      const title = url.pathname.slice(1).replace(/-mid(?=$|-\d+$)/, '').replace(/[-_]+/g, ' ')
-        .trim().replace(/\b[a-z]/g, letter => letter.toUpperCase());
-      if (title) songs.push({ title, artist: '', page });
+  const getPage = async page => JSON.parse(await read(
+    origin + '/api/midi/all?orderBy=id&pageSize=50&page=' + page
+  )).result;
+  const first = await getPage(0);
+  const { total, pageTotal } = first;
+  if (!Number.isSafeInteger(total) || pageTotal !== Math.ceil(total / 50)) throw new Error('Invalid BitMidi pagination');
+  const cache = new URL('../../node_modules/.cache/midi-index/bitmidi/', output);
+  await mkdir(cache, { recursive: true });
+  const revision = first.results[0].id + '-' + total;
+  const rows = [];
+  let next = 0;
+  let failed;
+  async function worker() {
+    while (!failed && next < pageTotal) {
+      const page = next++;
+      const file = new URL(revision + '-' + page + '.json', cache);
+      try {
+        rows[page] = JSON.parse(await readFile(file, 'utf8'));
+      } catch {
+        const data = page === 0 ? first : await getPage(page);
+        if (data.total !== total || data.query.page !== page || !data.results.length) {
+          throw new Error('BitMidi catalog changed at page ' + page);
+        }
+        rows[page] = data.results.map(({ id, slug, url, downloadUrl, plays }) => {
+          if (!Number.isSafeInteger(id) || id < 1 || downloadUrl !== '/uploads/' + id + '.mid' ||
+              !slug || url !== '/' + slug || new URL(url, origin).href !== origin + url) {
+            throw new Error('Invalid BitMidi metadata for ' + slug);
+          }
+          return { id, slug, plays };
+        });
+        await writeFile(file, JSON.stringify(rows[page]));
+        await delay(350);
+      }
+      if (page % 200 === 0) console.log('BitMidi page', page, '/', pageTotal);
     }
   }
-  return songs;
+  await Promise.all([0, 250, 500].map(async ms => {
+    await delay(ms);
+    try { await worker(); } catch (error) { failed = error; }
+  }));
+  if (failed) throw failed;
+  const entries = rows.flat();
+  if (new Set(entries.map(item => item.slug)).size !== total || new Set(entries.map(item => item.id)).size !== total) {
+    throw new Error('Incomplete BitMidi mapping');
+  }
+  return entries.sort((a, b) => b.plays - a.plays).map(({ id, slug }) => {
+    const title = slug.replace(/-mid(?=$|-\d+$)/, '').replace(/[-_]+/g, ' ')
+      .trim().replace(/\b[a-z]/g, letter => letter.toUpperCase());
+    return { title: title || slug, artist: '', page: origin + '/' + slug, id };
+  });
 }
 
 async function midis101() {

@@ -152,24 +152,6 @@ async function downloadMidi(url, temporaryFile) {
   await streamPipeline(response, guard, fs.createWriteStream(temporaryFile, { flags: 'wx', mode: 0o640 }));
 }
 
-// This runs only for a requested catalog track on a library miss. The indexer
-// uses the sitemap alone and never fetches individual BitMidi pages or uploads.
-async function bitMidiDownload(page) {
-  const url = new URL(page);
-  if (url.origin !== 'https://bitmidi.com' || !/^\/[\w-]+$/.test(url.pathname)) throw new Error('Invalid BitMidi page.');
-  const response = await getRemoteResponse(url, 0);
-  const parts = [];
-  let size = 0;
-  for await (const chunk of response) {
-    size += chunk.length;
-    if (size > 512 * 1024) throw new Error('Oversized BitMidi page.');
-    parts.push(chunk);
-  }
-  const href = Buffer.concat(parts).toString('utf8').match(/<a\b[^>]*\bhref=["'](\/uploads\/\d+\.mid)["'][^>]*\bdownload\b/i);
-  if (!href) throw new Error('BitMidi download link unavailable.');
-  return new URL(href[1], url).href;
-}
-
 async function loadMidi(url, song) {
   const paths = song ? { midi: libraryPath(song) } : cachePaths(url);
   if (song && await validMidi(paths.midi, maxBytes)) return { ...paths, library: 'HIT' };
@@ -183,8 +165,7 @@ async function loadMidi(url, song) {
     if (existing && await validMidi(existing.midi, maxBytes)) {
       await fsp.copyFile(existing.midi, temporaryFile, fs.constants.COPYFILE_EXCL);
     } else {
-      const remote = song?.source === 'bitmidi' ? await bitMidiDownload(url) : url;
-      await downloadMidi(remote, temporaryFile);
+      await downloadMidi(url, temporaryFile);
     }
     if (!await validMidi(temporaryFile, maxBytes)) throw new Error('The downloaded file is not a Standard MIDI or Karaoke file.');
 

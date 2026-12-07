@@ -45,7 +45,7 @@ Search groups matching titles and credits into one row, ignoring case, punctuati
 - Music by [Tanner Helland](https://github.com/tannerhelland/free-music) is provided unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [VGMusic](https://www.vgmusic.com/) results credit the sequencer and link to the individual HTML entry. Playback depends on the source accepting the request. The music belongs to its respective authors. See the [archive terms](https://www.vgmusic.com/information/legal.php).
 - [MIDIWorld](https://www.midiworld.com/files/), [Metal MIDI](https://metal-midi.grahamdowney.com/midi.html) and [Midis101](https://midis101.com/) provide song and download listings. Midis101 indexing can resume from local page checkpoints in `node_modules/.cache/midi-index/`.
-- [BitMidi](https://bitmidi.com/) titles are derived from the public sitemap. Playback resolves the selected song's download link on demand. The indexer never crawls the uploads directory.
+- [BitMidi](https://bitmidi.com/) provides paginated metadata with the download ID for each track. The indexer checks the ID against the published download path and saves progress locally. Playback fetches the selected MIDI directly. The song page and direct download link share the same library copy.
 
 Vite serves both `/midi-search` and `/midi-proxy` during development and preview. Production needs `server/midi-proxy.cjs` and the routes in `server/midi-orchestra-proxy.nginx.conf` alongside the static build.
 
