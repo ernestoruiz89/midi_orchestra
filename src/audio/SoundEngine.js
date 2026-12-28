@@ -31,9 +31,9 @@ export const GM_PROGRAM_MAP = {
   15: { sf: 'dulcimer', bus: 'xylophone' },
 
   // Organs, Accordion & Harmonica (16-23)
-  16: { sf: 'drawbar_organ', bus: 'piano' },
-  17: { sf: 'percussive_organ', bus: 'piano' },
-  18: { sf: 'rock_organ', bus: 'piano' },
+  16: { sf: 'drawbar_organ', bus: 'hammond' },
+  17: { sf: 'percussive_organ', bus: 'hammond' },
+  18: { sf: 'rock_organ', bus: 'hammond' },
   19: { sf: 'church_organ', bus: 'pipeOrgan' },
   20: { sf: 'reed_organ', bus: 'piano' },
   21: { sf: 'accordion', bus: 'accordion' },
@@ -191,7 +191,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
-      'piano', 'piano_2', 'piano_3', 'piano_4', 'pipeOrgan', 'drums', 'bass',
+      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
@@ -562,7 +562,7 @@ export class SoundEngine {
 
   _buildInstrumentChannels(ctx) {
     const instrumentNames = [
-      'piano', 'pipeOrgan', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
+      'piano', 'hammond', 'pipeOrgan', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
       'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
       'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
       'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
@@ -851,7 +851,7 @@ export class SoundEngine {
     const coreSoundfonts = [
       { name: 'acoustic_grand_piano', bus: 'piano' },
       { name: 'electric_piano_1', bus: 'piano' },
-      { name: 'rock_organ', bus: 'piano' },
+      { name: 'rock_organ', bus: 'hammond' },
       { name: 'electric_guitar_clean', bus: 'guitar' },
       { name: 'distortion_guitar', bus: 'guitar' },
       { name: 'acoustic_guitar_steel', bus: 'acousticGuitar' },
@@ -1225,6 +1225,12 @@ export class SoundEngine {
     }).connect(this.channels.piano);
     this.synths.piano.volume.value = 2.0;
 
+    // Tonewheel harmonics and fast keying for the local synth fallback.
+    this.synths.hammond = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'custom', partials: [1, 0.72, 0.53, 0.18, 0.05, 0.08, 0, 0.04] },
+      envelope: { attack: 0.003, decay: 0.09, sustain: 0.84, release: 0.046 }
+    }).connect(this.channels.hammond);
+
     // Keep wind pressure steady while a key is down if the GM engine is unavailable.
     this.synths.pipeOrgan = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'custom', partials: [1, 0.64, 0.19, 0.36, 0.08, 0.12, 0.05, 0.1] },
@@ -1419,6 +1425,7 @@ export class SoundEngine {
       if (!sfPlayer) {
         const defaultSfNames = {
           piano: 'acoustic_grand_piano',
+          hammond: 'drawbar_organ',
           pipeOrgan: 'church_organ',
           guitar: 'electric_guitar_clean',
           acousticGuitar: 'acoustic_guitar_steel',
@@ -1817,6 +1824,7 @@ export class SoundEngine {
       }
 
       if (this.synths.piano) this.synths.piano.releaseAll();
+      this.synths.hammond?.releaseAll();
       this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();
       if (this.synths.trumpet) this.synths.trumpet.releaseAll();

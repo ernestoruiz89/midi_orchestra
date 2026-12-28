@@ -198,6 +198,7 @@ export class SceneManager {
   _getLayoutFootprint(family) {
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
+      hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
       drums: { width: 4.4, depth: 3.1, priority: 100 },
       synth: { width: 1.8, depth: 1.8, priority: 88 },
@@ -492,7 +493,7 @@ export class SceneManager {
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
-    const soloKeyboard = activeKeys.length === 1 && ['piano', 'pipeOrgan'].includes(activeKeys[0]);
+    const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -697,7 +698,7 @@ export class SceneManager {
     };
 
     const melodicUnits = remaining.filter(unit => !percussionFamilies.includes(unit.family));
-    const keyboards = melodicUnits.filter(unit => ['piano', 'synth', 'xylophone', 'accordion'].includes(unit.family));
+    const keyboards = melodicUnits.filter(unit => ['piano', 'hammond', 'synth', 'xylophone', 'accordion'].includes(unit.family));
     const strings = melodicUnits.filter(unit => ['violin', 'cello', 'doubleBass', 'harp'].includes(unit.family));
     const electricGuitars = melodicUnits.filter(unit => unit.family === 'guitar');
     const acousticGuitars = melodicUnits.filter(unit => unit.family === 'acousticGuitar');
@@ -1134,7 +1135,7 @@ export class SceneManager {
     });
 
     if (this.cameraController && !layoutBounds.isEmpty()) {
-      this.cameraController.updateOverviewPreset(layoutBounds);
+      this.cameraController.updateOverviewPreset(layoutBounds, soloKeyboard && activeKeys[0] === 'hammond');
     }
     if (this.stage && typeof this.stage.updateInstrumentLayout === 'function') {
       this.stage.updateInstrumentLayout(cameraTargets);
@@ -1261,6 +1262,7 @@ export class SceneManager {
     const baseInst = instrument.split('_')[0];
     const spotMap = {
       piano: 'piano',
+      hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',
       guitar: 'guitar',

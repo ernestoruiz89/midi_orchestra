@@ -11,6 +11,16 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Hammond B-3
+
+General MIDI Drawbar, Percussive and Rock Organ (programs 16–18, counting from zero) share one Hammond console and mixer strip. Each track keeps its own program and channel. To assign another track, select **Hammond** in **MIDI Track Mapping**.
+
+Use **Hammond manuals** or **Hammond pedals** for a close view. Both 61-key manuals and the 25 bass pedals move with the notes. CC11 tilts the expression pedal. The drawbars, switches and reversed preset keys show a fixed registration.
+
+Name the tracks **Upper**, **Lower** and **Pedal** (or **Superior**, **Inferior** and **Pedalera**) for independent parts. With two unnamed parts the higher part plays the upper manual. With a single unnamed part, notes below MIDI 48 go to the pedals, 48–59 to the lower keyboard and 60 or higher to the upper keyboard. These splits only affect the display.
+
+Run `node scripts/verify-hammond.mjs` against Vite to test playback and the controls with both organs on stage.
+
 ## Pipe organ
 
 General MIDI Church Organ (program 19, counting from zero) uses a single console. You can also choose **Pipe organ** in **MIDI Track Mapping**. Use **Manuals** and **Pedalboard** in the camera bar to see the keys move. MIDI CC11 moves the expression shoe.

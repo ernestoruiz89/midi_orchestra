@@ -112,7 +112,9 @@ export class CameraController {
     };
 
     // Resolve shared organ camera links even before the first layout.
-    this._organPresets((x, y, z) => new THREE.Vector3(x, y, z));
+    const local = (x, y, z) => new THREE.Vector3(x, y, z);
+    this._organPresets(local);
+    this._hammondPresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -200,10 +202,17 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
-    if (name.startsWith('pipeOrgan')) {
-      const width = name === 'pipeOrgan' ? 4.35 : name === 'pipeOrgan_pedals' ? 1.8 : 1.77;
+    const hammond = name.startsWith('hammond') || (name === 'overview' && this.soloHammond);
+    if (hammond || name.startsWith('pipeOrgan')) {
+      const widths = { hammond_closeup: 1.44, hammond_pedals: 1.32, pipeOrgan: 4.35, pipeOrgan_pedals: 1.8 };
+      const width = widths[name] ?? (hammond ? 1.88 : 1.77);
       const frustum = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       let minDistance = width / (frustum * this.viewportAspect);
+      if (hammond && this.viewportAspect >= 0.9) {
+        const clearHeight = Math.max(0.45, 1 - 290 / this.domElement.clientHeight);
+        const height = name === 'hammond_closeup' ? 0.47 : name === 'hammond_pedals' ? 0.68 : 1.43;
+        minDistance = Math.max(minDistance, height / (frustum * clearHeight));
+      }
       if (name === 'pipeOrgan') {
         // Leave room for the camera toolbar above the finials and the
         // transport below the pedals, including short landscape displays.
@@ -230,6 +239,12 @@ export class CameraController {
     return { pos, target };
   }
 
+  _hammondPresets(local) {
+    this.presets.hammond = { pos: local(0.95, 1.37, 2.25), target: local(0, 0.476, 0.14) };
+    this.presets.hammond_closeup = { pos: local(0.064, 1.66, 0.85), target: local(0, 0.887, 0.159) };
+    this.presets.hammond_pedals = { pos: local(-0.14, 0.604, 1.45), target: local(0, 0.205, 0.395) };
+  }
+
   _organPresets(local) {
     // Look from inside the proscenium when the organ sits on a wing,
     // keeping the front truss uprights out of the line of sight.
@@ -252,6 +267,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'hammond') {
+      this._hammondPresets(localToWorld);
+      return;
+    }
     if (name === 'pipeOrgan') {
       this._organPresets(localToWorld);
       return;
@@ -740,7 +759,8 @@ export class CameraController {
     };
   }
 
-  updateOverviewPreset(bounds) {
+  updateOverviewPreset(bounds, soloHammond = false) {
+    this.soloHammond = soloHammond;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
@@ -754,6 +774,12 @@ export class CameraController {
       pos: new THREE.Vector3(center.x, 4.7 + Math.min(1.4, size.z * 0.16), center.z + distance),
       target: new THREE.Vector3(center.x, focusY, center.z)
     };
+    if (soloHammond) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x - 0.35, 1.63, center.z + 2.57),
+        target: new THREE.Vector3(center.x, 0.48, center.z)
+      };
+    }
     this.presets.conductor = {
       pos: new THREE.Vector3(center.x, 1.9, center.z + Math.min(7.2, distance * 0.58)),
       target: new THREE.Vector3(center.x, 1.55, center.z)

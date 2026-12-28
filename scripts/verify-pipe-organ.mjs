@@ -5,7 +5,7 @@ import midi from '@tonejs/midi';
 import { GM_PROGRAM_TO_INSTRUMENT } from '../src/audio/MidiPlayer.js';
 
 assert.deepEqual([16, 17, 18, 19, 20].map(p => GM_PROGRAM_TO_INSTRUMENT[p]),
-  ['piano', 'piano', 'piano', 'pipeOrgan', 'piano']);
+  ['hammond', 'hammond', 'hammond', 'pipeOrgan', 'piano']);
 
 // A simultaneous synthetic test, including a unison between two manuals.
 const file = new midi.Midi();
