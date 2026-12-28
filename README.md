@@ -70,9 +70,9 @@ The [PDMX authors](https://github.com/pnlong/PDMX) document differences between 
 
 ### Optional ZenPiano index
 
-Run `npm run index:midi -- zenpiano` to check the [ZenPiano library](https://zenpiano.art/library). The indexer follows the original score credits, looks up exact Mutopia links and checks public MIDI downloads. It parses each candidate in memory and requires at least one note. It skips text notation, ambiguous downloads and title-only matches. A MIDI already in the catalog shares its existing search result and server copy.
+Run `npm run index:midi -- zenpiano` to check the [ZenPiano library](https://zenpiano.art/library). For MuseScore credits the indexer records the original score link. At startup the server matches the score ID against the installed PDMX pack and checks the owner when the link includes a numeric user ID. This works without contacting MuseScore. Credits without an installed match stay hidden. Linked sheets share the PDMX search result, MIDI bytes and license. You can also paste a linked ZenPiano sheet URL into **Load MIDI**.
 
-The ZenPiano filter appears only when `server/catalog/zenpiano.json` contains verified entries. If the library blocks automated access or no MIDI passes validation, the existing index stays untouched. To import individual public sheets saved as HTML, set `ZENPIANO_SHEETS` to their directory and run the same command. Each page needs its canonical ZenPiano URL and a public source link. The importer merges verified results into the existing index. Run `node scripts/verify-zenpiano.mjs` for the offline checks.
+The indexer also checks exact Mutopia links and public MIDI downloads, requiring at least one playable note. It skips text notation, ambiguous downloads and title-only matches. The ZenPiano filter appears only when at least one sheet is playable. If automated access is blocked, the existing index stays untouched. To import individual public sheets saved as HTML, set `ZENPIANO_SHEETS` to their directory and run the same command. Each page needs its canonical ZenPiano URL and a public source link. The importer merges the references into `server/catalog/zenpiano.json`. Run `node scripts/verify-zenpiano.mjs` for the offline checks.
 
 ## Inspiration and acknowledgments
 

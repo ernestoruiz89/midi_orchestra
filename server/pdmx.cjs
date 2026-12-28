@@ -2,6 +2,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// MuseScore links use either a numeric owner or a public profile name.
+// The score ID stays the same across both forms.
+function scoreReference(href) {
+  if (typeof href !== 'string') return null;
+  const match = href.match(/^https:\/\/(?:www\.)?musescore\.com\/(?:user\/([1-9]\d*)|[\w.-]+)\/scores\/([1-9]\d*)\/?$/);
+  return match && { owner: match[1], id: match[2] };
+}
+
 function pdmxDirectory() {
   const library = process.env.MIDI_LIBRARY_DIR || path.join(os.homedir(), '.midi-orchestra', 'library');
   return process.env.PDMX_DIR || path.join(path.dirname(library), 'pdmx');
@@ -30,4 +38,4 @@ function readPdmx(directory = pdmxDirectory()) {
   });
 }
 
-module.exports = { readPdmx };
+module.exports = { readPdmx, scoreReference };

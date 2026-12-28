@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import midi from '@tonejs/midi';
 import { parseHTML } from 'linkedom';
+import { scoreReference } from '../server/pdmx.cjs';
 
 const origin = 'https://zenpiano.art';
 const mutopia = 'https://www.mutopiaproject.org';
@@ -14,7 +15,7 @@ const clean = text => (text || '').replace(/\s+/g, ' ').trim();
 
 function sheetUrl(url) {
   const path = url.pathname.replace(/^\/en\//, '/');
-  if (url.origin === origin && /^\/sheet\/[\w-]+$/.test(path)) return origin + path;
+  if (url.origin === origin && /^\/sheet\/(?:[\w-]|%[\da-f]{2})+$/i.test(path)) return origin + path;
 }
 
 function links(document, base) {
@@ -48,10 +49,6 @@ function downloadLink(anchors) {
   const downloads = anchors.filter(({ url, label }) => isMidi(url) && /^(?:download |original )?midi(?: file)?$/i.test(label));
   const files = new Set(downloads.map(link => link.url.href));
   if (files.size === 1) return downloads[0].url;
-}
-
-function isScore(url) {
-  return url.origin === 'https://musescore.com' && !url.search && /^\/user\/\d+\/scores\/\d+\/?$/.test(url.pathname);
 }
 
 export function credit(html, page) {
@@ -111,21 +108,18 @@ export async function originals(credits, fetchBytes = download) {
   const seen = new Set();
   const hashes = new Set();
   const songs = [];
-  const scores = new Map();
   for await (const { title, artist, page, original } of credits) {
     if (!original) continue;
+    // The PDMX pack can be installed on a different machine. Save the credit
+    // here and resolve it against the installed scores when the server starts.
+    if (scoreReference(original.href)) {
+      songs.push({ title, artist, page, score: original.href });
+      continue;
+    }
     // Older Mutopia credits also use HTTP or omit the www subdomain.
     const match = known.get(original.href.replace(/^https?:\/\/(?:www\.)?mutopiaproject\.org\//, mutopia + '/'));
     let url = match?.url;
     if (!url && isMidi(original)) url = original.href;
-    if (!url && isScore(original)) {
-      if (!scores.has(original.href)) {
-        const score = await fetchBytes(original.href);
-        const document = score && parseHTML(score.toString()).document;
-        scores.set(original.href, document && downloadLink(links(document, original))?.href);
-      }
-      url = scores.get(original.href);
-    }
     if (!url || seen.has(url)) continue;
     seen.add(url);
     const bytes = await fetchBytes(url);
@@ -181,7 +175,7 @@ export async function zenpiano(folder = process.env.ZENPIANO_SHEETS, request = d
     }
   };
   const songs = await originals(folder ? savedSheets(folder) : crawl(read), read);
-  if (!songs.length) throw new Error('No playable ZenPiano originals found. Catalog unchanged.');
+  if (!songs.length) throw new Error('No usable ZenPiano credits found. Catalog unchanged.');
   // Saved pages and rate-limited providers only cover part of the library.
   if (folder || blocked.size) {
     const file = new URL('../server/catalog/zenpiano.json', import.meta.url);

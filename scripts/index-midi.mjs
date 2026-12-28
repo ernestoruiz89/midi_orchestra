@@ -443,7 +443,7 @@ const results = await Promise.allSettled(jobs.map(async source => {
   const temp = new URL(source + '.json.tmp', output);
   await writeFile(temp, '[\n' + unique.map(song => JSON.stringify(song)).join(',\n') + '\n]\n');
   await rename(temp, target);
-  console.log(source, unique.length, 'MIDI files indexed');
+  console.log(source, unique.length, source === 'zenpiano' ? 'sheet references indexed' : 'MIDI files indexed');
 }));
 for (const job of results) {
   if (job.status === 'rejected') {

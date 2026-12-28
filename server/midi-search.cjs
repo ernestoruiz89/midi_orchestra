@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { readPdmx } = require('./pdmx.cjs');
+const { readPdmx, scoreReference } = require('./pdmx.cjs');
 
 const sources = ['mutopia', 'wikimedia', 'midisaya', 'pdmx', 'midicn', 'tanner', 'vgmusic',
   'metalmidi', 'midiworld', 'midis101', 'bitmidi', 'freemidis', 'zenpiano'];
@@ -43,12 +43,27 @@ function loadCatalog(read = readSource) {
   const groups = new Map();
   const bySource = new Map();
   const packedByHash = new Map();
+  const packedByScore = new Map();
   const lists = sources.map(source => {
     const primary = [];
     const filtered = [];
     const aliases = new Map();
     bySource.set(source, filtered);
-    for (const song of read(source)) {
+    for (const record of read(source)) {
+      let song = record;
+      if (source === 'zenpiano' && record.score) {
+        const ref = scoreReference(record.score);
+        const match = ref && packedByScore.get(ref.id);
+        if (!match || (ref.owner && ref.owner !== scoreReference(match.song.page).owner)) continue;
+        // Every credited sheet can be pasted as a URL. Only list the same
+        // arrangement once even if ZenPiano offers multiple difficulty levels.
+        playback.set(record.page, match);
+        if (match.song.zenPianoPage) continue;
+        match.song.zenPianoPage = record.page;
+        const row = groups.get(identity(match.song));
+        row.text += ' zenpiano ' + identity(record);
+        song = { ...record, url: match.song.url, license: match.song.license };
+      }
       const packed = song.packed;
       if (packed) delete song.packed;
       song.source = source;
@@ -92,6 +107,7 @@ function loadCatalog(read = readSource) {
       if (packed) {
         entry.packed = packed;
         packedByHash.set(packed.sha256, entry);
+        packedByScore.set(scoreReference(song.page).id, entry);
       }
       playback.set(song.url, entry);
       if (source === 'zenpiano') playback.set(song.page, entry);

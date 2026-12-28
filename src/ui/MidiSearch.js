@@ -91,9 +91,11 @@ export function bindMidiSearch(playSong) {
     if (midicn) {
       info.append(externalLink('midicn-lib', 'https://github.com/midicn/midi-library'), ' · ',
         externalLink(song.detail, song.page));
-    } else if (song.source === 'pdmx') {
+    } else if (song.source === 'pdmx' || (song.source === 'zenpiano' && song.score)) {
+      if (song.source === 'zenpiano') info.append(externalLink('ZenPiano', song.page), ' · ');
       info.append(externalLink('PDMX', 'https://zenodo.org/records/15571083'), ' · ',
-        externalLink('MuseScore', song.page));
+        externalLink('MuseScore', song.score || song.page));
+      if (song.zenPianoPage) info.append(' · ', externalLink('ZenPiano', song.zenPianoPage));
     } else {
       info.append(externalLink(labels.get(song.source), song.page));
     }
