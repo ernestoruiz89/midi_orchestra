@@ -27,7 +27,8 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // values. Bank selection, RPN/NRPN and relative commands must stay in order.
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
-const SUSTAINED = new Set([...ORGANS, 'choir']);
+const SUSTAINED = new Set([...ORGANS, 'choir', 'strings']);
+const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
 const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
 const HAMMOND_NAME = /\b(?:hammond|b-3|b3\s+(?:organ|upper|lower|pedals?)|tonewheel|(?:drawbar|percussive|rock)[ -]?organ)\b/i;
 const PIANO_LAYOUTS = new Set(['auto', 'single', 'tracks']);
@@ -54,7 +55,7 @@ function assignTrackInstances(tracks, pianoLayout) {
   for (const track of tracks) {
     const { instrument, programNumber } = track;
     const mixerIndex = counts.get(instrument) ?? 0;
-    // Voices share one choir and organ divisions share a console. Keep their MIDI channels.
+    // Sections and organ divisions share a mixer strip. Keep their MIDI channels.
     if (instrument !== 'drums' && !SUSTAINED.has(instrument)) counts.set(instrument, mixerIndex + 1);
     track.mixerId = instanceName(instrument, mixerIndex);
 
@@ -74,6 +75,7 @@ function assignTrackInstances(tracks, pianoLayout) {
 export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
   choir: 52,
+  strings: 48,
   hammond: 16,
   pipeOrgan: 19,
   drums: 0,
@@ -128,7 +130,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 40-47: Strings & Orchestral Harp & Timpani
   40: 'violin', 41: 'violin', 42: 'cello', 43: 'doubleBass', 44: 'violin', 45: 'violin', 46: 'harp', 47: 'timpani',
   // 48-55: Ensemble
-  48: 'violin', 49: 'violin', 50: 'synth', 51: 'synth', 52: 'choir', 53: 'choir', 54: 'choir', 55: 'drums',
+  48: 'strings', 49: 'strings', 50: 'synth', 51: 'synth', 52: 'choir', 53: 'choir', 54: 'choir', 55: 'drums',
   // 56-63: Brass
   56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'trumpet', 62: 'trumpet', 63: 'trumpet',
   // 64-71: Reed
@@ -152,7 +154,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
-  'piano', 'hammond', 'pipeOrgan', 'choir', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
+  'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
   'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
@@ -219,6 +221,7 @@ export class MidiPlayer {
     this.instrumentActivity = {
       piano: 0,
       choir: 0,
+      strings: 0,
       hammond: 0,
       pipeOrgan: 0,
       drums: 0,
@@ -361,7 +364,7 @@ export class MidiPlayer {
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
-        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir'].includes(detectedInstrument) && program === 0)
+        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings'].includes(detectedInstrument) && program === 0)
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
@@ -589,7 +592,8 @@ export class MidiPlayer {
       return 'harp';
     }
 
-    // J. Violin / Strings Section:
+    // J. Keep solo instruments separate from orchestral sections.
+    if (STRINGS_NAME.test(label) && !/\b(synth|pad|pizzicato|tremolo)\b/i.test(label)) return 'strings';
     if (/\b(violin|viol[ií]n|viola|strings?|cuerdas?|fiddle|orchestra|orquesta)\b/i.test(trackName)) {
       return 'violin';
     }
@@ -633,6 +637,7 @@ export class MidiPlayer {
     const instFamily = (track.instrument?.family || '').toLowerCase();
     const instName = (track.instrument?.name || '').toLowerCase();
 
+    if (STRINGS_NAME.test(instName) && !/\b(synth|pad|pizzicato|tremolo)\b/i.test(instName)) return 'strings';
     if (CHOIR_NAME.test(instName)) return 'choir';
     if (HAMMOND_NAME.test(instName)) return 'hammond';
     if (/\b(?:church|pipe) organ\b/.test(instName)) return 'pipeOrgan';
@@ -1005,7 +1010,7 @@ export class MidiPlayer {
     if (this.onStateChange) this.onStateChange(true, false);
 
     this._emitVisibleInstruments(this.currentTime, true);
-    // Restore sustained organ and choir voices across a pause
+    // Restore sustained organ, string and choir voices across a pause
     // or seek, leaving notes at the boundary to the normal scheduler.
     if (this.currentTime > 0) this._restoreSustainedParts(this.currentTime, true);
 

@@ -122,7 +122,7 @@ try {
     scene.layoutInstruments([], {}, false);
     return Object.keys(instrumentFactories).length;
   });
-  assert.equal(factoryCount, 57);
+  assert.equal(factoryCount, 58);
   assert.deepEqual(errors, []);
   console.log(`PASS: assignment, visibility, LOD restoration, shared piano and ${factoryCount} isolated factories.`);
 } finally {

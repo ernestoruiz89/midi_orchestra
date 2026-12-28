@@ -67,6 +67,10 @@ export function configureStageLighting(group, shadowDepth) {
     }
   });
   for (const [material, receives] of surfaces) {
-    material.onBeforeCompile = receives ? stageSurface : nonReceiver;
+    // Leave custom material shaders (e.g. carved tonewood) intact.
+    if (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ||
+        material.onBeforeCompile === nonReceiver || material.onBeforeCompile === stageSurface) {
+      material.onBeforeCompile = receives ? stageSurface : nonReceiver;
+    }
   }
 }

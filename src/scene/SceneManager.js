@@ -198,6 +198,7 @@ export class SceneManager {
   _getLayoutFootprint(family) {
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
+      strings: { width: 4.4, depth: 2.68, priority: 96 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
@@ -496,7 +497,9 @@ export class SceneManager {
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
     const soloChoir = activeKeys.length === 1 && activeKeys[0] === 'choir';
-    const centerStage = soloKeyboard || soloChoir;
+    const soloStrings = activeKeys.length === 1 && activeKeys[0] === 'strings';
+    const pairedSections = activeKeys.length === 2 && activeKeys.includes('strings') && activeKeys.includes('choir');
+    const centerStage = soloKeyboard || soloChoir || soloStrings || pairedSections;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -510,7 +513,8 @@ export class SceneManager {
     const drumUnit = units.find(unit => unit.family === 'drums');
     const organ = units.find(unit => unit.family === 'pipeOrgan');
     const choir = units.find(unit => unit.family === 'choir');
-    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ && unit !== choir);
+    const section = units.find(unit => unit.family === 'strings');
+    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ && unit !== choir && unit !== section);
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
     const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
@@ -808,7 +812,12 @@ export class SceneManager {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
-      placements.set(activeKeys[0], { x: 0.0, z: 0.15, y: 0.0 });
+      if (pairedSections) {
+        placements.set('strings', { x: -2.34, z: 0.15, y: 0 });
+        placements.set('choir', { x: 2.34, z: 0.15, y: 0 });
+      } else {
+        placements.set(activeKeys[0], { x: 0.0, z: 0.15, y: 0.0 });
+      }
     } else if (drumUnit) {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(true);
@@ -943,9 +952,11 @@ export class SceneManager {
     }
 
     this._resolveInstrumentCollisions(units, placements);
-    // Tall ensembles need an unobstructed sight line on a free wing.
-    for (const featured of [organ, choir]) {
-      if (!featured || centerStage) continue;
+    // Use opposite wings for the two alcoves. A third large backdrop
+    // (the pipe case) belongs upstage, clear of both side stages.
+    if (section && choir && organ) placements.set(organ.id, { x: 0, y: 0, z: -4.32 });
+    for (const featured of [organ, choir, section]) {
+      if (!featured || centerStage || placements.has(featured.id)) continue;
       let left = -2.4, right = 2.4;
       for (const unit of units) {
         const p = placements.get(unit.id);
@@ -954,8 +965,15 @@ export class SceneManager {
         right = Math.max(right, p.x + unit.width / 2);
       }
       const offset = featured.width / 2 + 0.38;
-      const x = -left <= right ? left - offset : right + offset;
-      placements.set(featured.id, { x, y: 0, z: featured === choir ? -0.32 : -1.15 });
+      const wingLeft = section && choir ? featured === section : -left <= right;
+      const x = wingLeft ? left - offset : right + offset;
+      placements.set(featured.id, { x, y: 0, z: featured === organ ? -1.15 : featured === section ? 0.23 : -0.32 });
+    }
+    if (section) {
+      // Turn the alcove towards the audience so the cello scrolls don't
+      // obscure the rear violins in the overview. Measure after rotating.
+      const side = Math.sign(placements.get(section.id).x);
+      this.allInstruments.strings.group.rotation.y = -side * 0.235;
     }
     this._constrainPlacementsToStage(units, placements);
 
@@ -1123,8 +1141,8 @@ export class SceneManager {
         }
 
         gsap.killTweensOf(instrument.group.position);
-        // The organ and choral risers are fixed to the floor.
-        if (animate && unit !== organ && unit !== choir) {
+        // Never slide a full ensemble or a pipe case through the band.
+        if (animate && unit !== organ && unit !== choir && unit !== section) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1139,7 +1157,7 @@ export class SceneManager {
     });
 
     if (this.cameraController && !layoutBounds.isEmpty()) {
-      this.cameraController.updateOverviewPreset(layoutBounds, soloKeyboard && activeKeys[0] === 'hammond', soloChoir);
+      this.cameraController.updateOverviewPreset(layoutBounds, activeKeys);
     }
     if (this.stage && typeof this.stage.updateInstrumentLayout === 'function') {
       this.stage.updateInstrumentLayout(cameraTargets);
@@ -1267,6 +1285,7 @@ export class SceneManager {
     const spotMap = {
       piano: 'piano',
       choir: 'accordion',
+      strings: 'violin',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',

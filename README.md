@@ -11,6 +11,14 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Orchestral strings
+
+General MIDI String Ensemble 1 and 2 (programs 48 and 49, counting from zero) share a dedicated stage with four floating violins, two violas and two cellos. Each track retains its MIDI channel and sound. Choose **Strings** in **MIDI Track Mapping** to assign a different track. The toolbar includes **Strings**, **Violins**, **Violas**, **Cellos** and **Bow detail**.
+
+Name ensemble tracks **Violins I**, **Violins II**, **Violas** and **Cellos** to assign individual pairs. The player distributes unnamed tracks by average pitch. With one unnamed track, the whole section plays together and splits into parts for chords. The display moves out-of-range notes by octaves while preserving the original audio.
+
+With Vite running, use `node scripts/verify-strings.mjs` to check bow contact, sustained strokes, independent releases, mixer routing and the layout with the choir.
+
 ## Choir
 
 General MIDI Choir Aahs, Voice Oohs and Synth Choir (programs 52–54, counting from zero) share one eight-singer ensemble and one mixer strip. Each track keeps its channel and voice program. You can also choose **Choir** in **MIDI Track Mapping**. Select **Choir**, **Sopranos & altos** or **Tenors & basses** in the camera bar.

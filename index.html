@@ -170,6 +170,11 @@
     <button id="btn-director-mode" class="cam-btn cam-action" title="MIDIJam Director Mode: Intelligently switches camera angles in time with the music" data-i18n="camera.directorAuto" data-i18n-title="camera.directorAutoTitle">🎬 Auto Director</button>
     <button class="cam-btn active" data-preset="overview" title="General Panoramic Stage View" data-i18n="camera.stage" data-i18n-title="camera.stageTitle">🌐 Stage</button>
     <button class="cam-btn" data-preset="piano" title="Grand Piano Close-up" data-i18n="camera.piano" data-i18n-title="camera.pianoTitle">🎹 Piano</button>
+    <button class="cam-btn" data-preset="strings" data-i18n="camera.strings">🎻 Strings</button>
+    <button class="cam-btn" data-preset="strings_closeup" data-i18n="camera.stringsHigh">Violins</button>
+    <button class="cam-btn" data-preset="strings_side" data-i18n="camera.stringsMid">Violas</button>
+    <button class="cam-btn" data-preset="strings_low" data-i18n="camera.stringsLow">Cellos</button>
+    <button class="cam-btn" data-preset="strings_neck" data-i18n="camera.stringsBow">Bow detail</button>
     <button class="cam-btn" data-preset="choir" data-i18n="camera.choir">🎶 Choir</button>
     <button class="cam-btn" data-preset="choir_closeup" data-i18n="camera.choirHigh">Sopranos &amp; altos</button>
     <button class="cam-btn" data-preset="choir_low" data-i18n="camera.choirLow">Tenors &amp; basses</button>
@@ -408,6 +413,19 @@
             <span class="strip-name" data-i18n="instruments.piano">Piano</span>
           </div>
           <div class="vu-meter"><div class="vu-fill" id="vu-mix-piano"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.9" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="strings">
+          <div class="strip-header">
+            <span class="strip-icon">🎻</span>
+            <span class="strip-name" data-i18n="instruments.strings">String section</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-strings"></div></div>
           <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.9" />
           <div class="strip-buttons">
             <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>

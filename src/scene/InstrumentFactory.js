@@ -1,4 +1,5 @@
 import { Piano3D } from './Piano3D.js';
+import { StringSection3D } from './StringSection3D.js';
 import { Choir3D } from './Choir3D.js';
 import { Hammond3D } from './Hammond3D.js';
 import { PipeOrgan3D } from './PipeOrgan3D.js';
@@ -38,6 +39,7 @@ import { Tuba3D } from './Tuba3D.js';
 // Models are constructed only for assigned MIDI instances.
 export const instrumentFactories = {
   choir: scene => new Choir3D(scene),
+  strings: scene => new StringSection3D(scene),
   hammond: scene => new Hammond3D(scene),
   pipeOrgan: scene => new PipeOrgan3D(scene),
   piano: (scene) => {

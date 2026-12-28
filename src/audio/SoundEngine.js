@@ -71,8 +71,8 @@ export const GM_PROGRAM_MAP = {
   47: { sf: 'timpani', bus: 'timpani' },
 
   // Ensemble (48-55)
-  48: { sf: 'string_ensemble_1', bus: 'violin' },
-  49: { sf: 'string_ensemble_2', bus: 'violin' },
+  48: { sf: 'string_ensemble_1', bus: 'strings' },
+  49: { sf: 'string_ensemble_2', bus: 'strings' },
   50: { sf: 'synth_strings_1', bus: 'violin' },
   51: { sf: 'synth_strings_2', bus: 'violin' },
   52: { sf: 'choir_aahs', bus: 'choir' },
@@ -191,7 +191,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
-      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'drums', 'bass',
+      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
@@ -562,7 +562,7 @@ export class SoundEngine {
 
   _buildInstrumentChannels(ctx) {
     const instrumentNames = [
-      'piano', 'hammond', 'pipeOrgan', 'choir', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
+      'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
       'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
       'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
       'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
@@ -864,7 +864,7 @@ export class SoundEngine {
       { name: 'tenor_sax', bus: 'sax' },
       { name: 'violin', bus: 'violin' },
       { name: 'cello', bus: 'cello' },
-      { name: 'string_ensemble_1', bus: 'violin' },
+      { name: 'string_ensemble_1', bus: 'strings' },
       { name: 'flute', bus: 'flute' },
       { name: 'xylophone', bus: 'xylophone' },
       { name: 'lead_1_square', bus: 'synth' },
@@ -1282,6 +1282,11 @@ export class SoundEngine {
       envelope: { attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.35 }
     }).connect(this.channels.sax);
 
+    this.synths.strings = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'fatsawtooth', count: 3, spread: 12 },
+      envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
+    }).connect(this.channels.strings);
+
     // Violin / Strings: Sweet bowed acoustic model
     this.synths.violin = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'sawtooth' },
@@ -1432,6 +1437,7 @@ export class SoundEngine {
         const defaultSfNames = {
           piano: 'acoustic_grand_piano',
           choir: 'choir_aahs',
+          strings: 'string_ensemble_1',
           hammond: 'drawbar_organ',
           pipeOrgan: 'church_organ',
           guitar: 'electric_guitar_clean',
@@ -1832,6 +1838,7 @@ export class SoundEngine {
 
       if (this.synths.piano) this.synths.piano.releaseAll();
       this.synths.choir?.releaseAll();
+      this.synths.strings?.releaseAll();
       this.synths.hammond?.releaseAll();
       this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();

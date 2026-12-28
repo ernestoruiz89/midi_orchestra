@@ -116,6 +116,7 @@ export class CameraController {
     this._organPresets(local);
     this._hammondPresets(local);
     this._choirPresets(local);
+    this._stringsPresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -203,6 +204,19 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
+    const both = name === 'overview' && this.pairedSections;
+    if (name.startsWith('strings') || (name === 'overview' && this.soloStrings) || both) {
+      const [width, height] = ({
+        strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
+        strings_low: [1.32, 1.39], strings_neck: [0.42, 0.29]
+      })[name] || (both ? [10.3, 3.5] : [5.32, 3.25]);
+      const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const clearHeight = Math.max(0.5, 1 - 258 / this.domElement.clientHeight);
+      const distance = Math.max(width / (fov * this.viewportAspect), height / (fov * clearHeight));
+      const ray = pos.clone().sub(target);
+      if (ray.length() < distance) pos.copy(target).add(ray.setLength(distance));
+      return { pos, target };
+    }
     const choir = name.startsWith('choir') || (name === 'overview' && this.soloChoir);
     if (choir) {
       const full = name === 'choir' || name === 'overview';
@@ -251,6 +265,14 @@ export class CameraController {
     return { pos, target };
   }
 
+  _stringsPresets(local) {
+    this.presets.strings = { pos: local(0.05, 1.72, 4.38), target: local(0, 1.326, -0.14) };
+    this.presets.strings_closeup = { pos: local(-0.49, 2, 0.87), target: local(0, 1.9, -0.245) };
+    this.presets.strings_side = { pos: local(-0.5, 1.41, 1.73), target: local(0, 1.185, 0.43) };
+    this.presets.strings_neck = { pos: local(0.13, 1.995, 0.36), target: local(0.39, 1.78, -0.02) };
+    this.presets.strings_low = { pos: local(0.79, 1.44, 1.94), target: local(1.36, 1.15, 0.25) };
+  }
+
   _choirPresets(local) {
     this.presets.choir = { pos: local(0.24, 1.68, 4.02), target: local(0, 1.435, 0) };
     this.presets.choir_closeup = { pos: local(0.125, 1.665, 1.54), target: local(-0.159, 1.6, 0.455) };
@@ -285,6 +307,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'strings') {
+      this._stringsPresets(localToWorld);
+      return;
+    }
     if (name === 'choir') {
       this._choirPresets(localToWorld);
       return;
@@ -781,9 +807,12 @@ export class CameraController {
     };
   }
 
-  updateOverviewPreset(bounds, soloHammond = false, soloChoir = false) {
-    this.soloChoir = soloChoir;
-    this.soloHammond = soloHammond;
+  updateOverviewPreset(bounds, activeKeys = []) {
+    const solo = activeKeys.length === 1 ? activeKeys[0] : null;
+    this.soloStrings = solo === 'strings';
+    this.soloChoir = solo === 'choir';
+    this.soloHammond = solo === 'hammond';
+    this.pairedSections = activeKeys.length === 2 && activeKeys.includes('strings') && activeKeys.includes('choir');
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
@@ -797,13 +826,25 @@ export class CameraController {
       pos: new THREE.Vector3(center.x, 4.7 + Math.min(1.4, size.z * 0.16), center.z + distance),
       target: new THREE.Vector3(center.x, focusY, center.z)
     };
-    if (soloChoir) {
+    if (this.pairedSections) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x, 2.35, center.z + 7.7),
+        target: new THREE.Vector3(center.x, 1.31, center.z)
+      };
+    }
+    if (this.soloStrings) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x - 0.63, 1.97, center.z + 4.44),
+        target: new THREE.Vector3(center.x, 1.32, center.z)
+      };
+    }
+    if (this.soloChoir) {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.6, 1.98, center.z + 4.6),
         target: new THREE.Vector3(center.x, 1.435, center.z)
       };
     }
-    if (soloHammond) {
+    if (this.soloHammond) {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.35, 1.63, center.z + 2.57),
         target: new THREE.Vector3(center.x, 0.48, center.z)
