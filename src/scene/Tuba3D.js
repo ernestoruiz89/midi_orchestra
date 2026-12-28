@@ -12,7 +12,7 @@ import { AirIntakeEffect } from './AirIntakeEffect.js';
  * - Interactive note-on acoustics: valve depression, low-frequency body recoil, and upward shockwave rings
  */
 export class Tuba3D {
-  constructor(scene) {
+  constructor(scene, { section = false } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
 
@@ -30,9 +30,9 @@ export class Tuba3D {
     this._airStopTimer = null;
 
     this._buildMaterials();
-    this._buildStand();
-    this._buildTuba();
-    this._buildShockwaveRings();
+    if (!section) this._buildStand();
+    this._buildTuba(section);
+    if (!section) this._buildShockwaveRings();
 
     this.scene.add(this.group);
   }
@@ -176,7 +176,7 @@ export class Tuba3D {
     this.group.add(stand);
   }
 
-  _buildTuba() {
+  _buildTuba(section) {
     const tuba = new THREE.Group();
     this.tubaBody = tuba;
 
@@ -386,7 +386,8 @@ export class Tuba3D {
         new THREE.CylinderGeometry(0.0035, 0.0035, 0.032, 14),
         this.silverMaterial
       );
-      stem.position.y = 0.016;
+      if (section) stem.scale.y = 1.45;
+      stem.position.y = section ? 0.009 : 0.016;
       pistonGroup.add(stem);
 
       // Flanged finger button base
@@ -499,12 +500,12 @@ export class Tuba3D {
     mpGroup.add(cupInterior);
 
     // Air intake effect in front of mouthpiece rim (inactive by default)
-    this.airIntake = new AirIntakeEffect(mpGroup, {
+    if (!section) this.airIntake = new AirIntakeEffect(mpGroup, {
       origin: new THREE.Vector3(0, 0.075, 0),
       outwardDirection: new THREE.Vector3(0, 1, 0),
       distance: 0.18
     });
-    this.airIntake.stop(true);
+    this.airIntake?.stop(true);
 
     leadpipeGroup.add(mpGroup);
     tuba.add(leadpipeGroup);

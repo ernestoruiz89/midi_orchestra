@@ -117,6 +117,7 @@ export class CameraController {
     this._hammondPresets(local);
     this._choirPresets(local);
     this._stringsPresets(local);
+    this._brassPresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -204,12 +205,15 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
-    const both = name === 'overview' && this.pairedSections;
-    if (name.startsWith('strings') || (name === 'overview' && this.soloStrings) || both) {
+    const sections = name === 'overview' && this.sectionCount > 1;
+    if (name.startsWith('strings') || name.startsWith('brass') ||
+        (name === 'overview' && this.soloOrchestra) || sections) {
       const [width, height] = ({
+        brass_closeup: [1.13, 0.55], brass_side: [1.86, 0.68], brass_sweep: [1.11, 0.78],
+        brass_low: [1.10, 1.47], brass_neck: [0.36, 0.275],
         strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
         strings_low: [1.32, 1.39], strings_neck: [0.42, 0.29]
-      })[name] || (both ? [10.3, 3.5] : [5.32, 3.25]);
+      })[name] || (sections ? [4.78 * this.sectionCount + 0.8, 3.5] : [5.32, 3.25]);
       const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const clearHeight = Math.max(0.5, 1 - 258 / this.domElement.clientHeight);
       const distance = Math.max(width / (fov * this.viewportAspect), height / (fov * clearHeight));
@@ -265,6 +269,15 @@ export class CameraController {
     return { pos, target };
   }
 
+  _brassPresets(local) {
+    this.presets.brass = { pos: local(0.07, 1.66, 4.31), target: local(0, 1.30, -0.07) };
+    this.presets.brass_closeup = { pos: local(-0.04, 2.26, 0.46), target: local(-0.075, 2.12, -0.46) };
+    this.presets.brass_side = { pos: local(-1.26, 1.68, 1.87), target: local(-1.27, 1.47, 0.03) };
+    this.presets.brass_sweep = { pos: local(1.22, 1.01, 1.28), target: local(1.15, 0.88, 0.22) };
+    this.presets.brass_low = { pos: local(0.12, 1.38, 2.02), target: local(-0.05, 1.09, 0.24) };
+    this.presets.brass_neck = { pos: local(-0.85, 2.29, -0.09), target: local(-1.04, 2.1, -0.32) };
+  }
+
   _stringsPresets(local) {
     this.presets.strings = { pos: local(0.05, 1.72, 4.38), target: local(0, 1.326, -0.14) };
     this.presets.strings_closeup = { pos: local(-0.49, 2, 0.87), target: local(0, 1.9, -0.245) };
@@ -307,6 +320,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'brass') {
+      this._brassPresets(localToWorld);
+      return;
+    }
     if (name === 'strings') {
       this._stringsPresets(localToWorld);
       return;
@@ -809,10 +826,10 @@ export class CameraController {
 
   updateOverviewPreset(bounds, activeKeys = []) {
     const solo = activeKeys.length === 1 ? activeKeys[0] : null;
-    this.soloStrings = solo === 'strings';
+    this.soloOrchestra = solo === 'strings' || solo === 'brass';
     this.soloChoir = solo === 'choir';
     this.soloHammond = solo === 'hammond';
-    this.pairedSections = activeKeys.length === 2 && activeKeys.includes('strings') && activeKeys.includes('choir');
+    this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
@@ -826,13 +843,13 @@ export class CameraController {
       pos: new THREE.Vector3(center.x, 4.7 + Math.min(1.4, size.z * 0.16), center.z + distance),
       target: new THREE.Vector3(center.x, focusY, center.z)
     };
-    if (this.pairedSections) {
+    if (this.sectionCount > 1) {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x, 2.35, center.z + 7.7),
         target: new THREE.Vector3(center.x, 1.31, center.z)
       };
     }
-    if (this.soloStrings) {
+    if (this.soloOrchestra) {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.63, 1.97, center.z + 4.44),
         target: new THREE.Vector3(center.x, 1.32, center.z)

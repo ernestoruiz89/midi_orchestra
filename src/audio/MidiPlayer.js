@@ -27,7 +27,8 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // values. Bank selection, RPN/NRPN and relative commands must stay in order.
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
-const SUSTAINED = new Set([...ORGANS, 'choir', 'strings']);
+const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass']);
+const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
 const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
 const HAMMOND_NAME = /\b(?:hammond|b-3|b3\s+(?:organ|upper|lower|pedals?)|tonewheel|(?:drawbar|percussive|rock)[ -]?organ)\b/i;
@@ -76,6 +77,7 @@ export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
   choir: 52,
   strings: 48,
+  brass: 61,
   hammond: 16,
   pipeOrgan: 19,
   drums: 0,
@@ -132,7 +134,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 48-55: Ensemble
   48: 'strings', 49: 'strings', 50: 'synth', 51: 'synth', 52: 'choir', 53: 'choir', 54: 'choir', 55: 'drums',
   // 56-63: Brass
-  56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'trumpet', 62: 'trumpet', 63: 'trumpet',
+  56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'brass', 62: 'trumpet', 63: 'trumpet',
   // 64-71: Reed
   64: 'sax', 65: 'sax', 66: 'sax', 67: 'sax',
   // 68-71: Pipes / Reeds
@@ -154,7 +156,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
-  'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
+  'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
   'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
@@ -222,6 +224,7 @@ export class MidiPlayer {
       piano: 0,
       choir: 0,
       strings: 0,
+      brass: 0,
       hammond: 0,
       pipeOrgan: 0,
       drums: 0,
@@ -364,7 +367,7 @@ export class MidiPlayer {
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
-        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings'].includes(detectedInstrument) && program === 0)
+        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings', 'brass'].includes(detectedInstrument) && program === 0)
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
@@ -583,7 +586,8 @@ export class MidiPlayer {
     }
 
     // I. Trumpet / Brass:
-    if (/\b(trumpet|trompeta|brass|horns?|cornet|metales)\b/i.test(trackName)) {
+    if (isBrassSection(label)) return 'brass';
+    if (/\b(trumpet|trompeta|horns?|cornet)\b/i.test(trackName)) {
       return 'trumpet';
     }
 
@@ -637,6 +641,7 @@ export class MidiPlayer {
     const instFamily = (track.instrument?.family || '').toLowerCase();
     const instName = (track.instrument?.name || '').toLowerCase();
 
+    if (isBrassSection(instName)) return 'brass';
     if (STRINGS_NAME.test(instName) && !/\b(synth|pad|pizzicato|tremolo)\b/i.test(instName)) return 'strings';
     if (CHOIR_NAME.test(instName)) return 'choir';
     if (HAMMOND_NAME.test(instName)) return 'hammond';

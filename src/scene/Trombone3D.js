@@ -17,7 +17,7 @@ import { AirIntakeEffect } from './AirIntakeEffect.js';
  * - Authentic 7-position slide mechanics mapped to MIDI pitches.
  */
 export class Trombone3D {
-  constructor(scene) {
+  constructor(scene, { section = false } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
 
@@ -31,8 +31,8 @@ export class Trombone3D {
     this.bodyGroup = null;
     this.slideAssembly = null;
     this.slideGroup = null;
-    this.slideAngle = Math.PI * 0.5; // +90° horizontal plane
-    this.instrumentTiltAngle = 45 * Math.PI / 180; // +45° whole instrument tilt matching media_1789198004096.png
+    this.slideAngle = section ? 0.26 : Math.PI * 0.5; // +90° horizontal plane
+    this.instrumentTiltAngle = section ? 0.16 : 45 * Math.PI / 180; // +45° whole instrument tilt matching media_1789198004096.png
     this.bellMesh = null;
     this.shockwaveRings = [];
     this.airIntake = null;
@@ -58,9 +58,9 @@ export class Trombone3D {
     };
 
     this._buildMaterials();
-    this._buildStand();
-    this._buildTrombone();
-    this._buildShockwaveRings();
+    if (!section) this._buildStand();
+    this._buildTrombone(section);
+    if (!section) this._buildShockwaveRings();
 
     this.scene.add(this.group);
   }
@@ -188,7 +188,7 @@ export class Trombone3D {
     this.group.add(stand);
   }
 
-  _buildTrombone() {
+  _buildTrombone(section) {
     // Tube radii
     const tr = 0.0075;       // Standard tubing outer radius (15mm OD)
     const trInner = 0.0062;  // Inner slide radius (12.4mm OD)
@@ -373,7 +373,6 @@ export class Trombone3D {
     slideAssembly.position.set(0, ySlideUpper, 0);
     this.slideAssembly = slideAssembly;
 
-    this.slideAngle = Math.PI * 0.5; // +90° horizontal plane
     slideAssembly.rotation.x = this.slideAngle;
 
     // B. Inner Slide Brace at X = 0.020 connecting Upper slide tube (y = 0) and Lower slide tube (y = -slideDist)
@@ -435,7 +434,7 @@ export class Trombone3D {
     mpGroup.add(cupInterior);
 
     // Air intake particles emanating from the mouthpiece rim facing outward (+X towards player)
-    this.airIntake = new AirIntakeEffect(mpGroup, {
+    if (!section) this.airIntake = new AirIntakeEffect(mpGroup, {
       origin: new THREE.Vector3(0.054, 0, 0),
       outwardDirection: new THREE.Vector3(1, 0, 0),
       distance: 0.16
@@ -486,6 +485,7 @@ export class Trombone3D {
       this.brassMaterial
     );
     waterKeyArm.position.set(slideBowApex + 0.008, -slideDist - 0.008, 0);
+    if (section) waterKeyArm.position.set(-0.702, -slideDist + 0.001, 0);
     waterKeyArm.rotateZ(Math.PI / 4);
     this.slideGroup.add(waterKeyArm);
 

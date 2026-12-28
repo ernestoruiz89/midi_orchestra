@@ -11,7 +11,7 @@ import { AirIntakeEffect } from './AirIntakeEffect.js';
  * - Interactive note-on animations with valve depression, subtle body recoil, and shockwave rings
  */
 export class FrenchHorn3D {
-  constructor(scene) {
+  constructor(scene, { section = false } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
 
@@ -28,9 +28,9 @@ export class FrenchHorn3D {
     this.airIntake = null;
 
     this._buildMaterials();
-    this._buildStand();
-    this._buildFrenchHorn();
-    this._buildShockwaveRings();
+    if (!section) this._buildStand();
+    this._buildFrenchHorn(section);
+    if (!section) this._buildShockwaveRings();
 
     this.scene.add(this.group);
   }
@@ -160,7 +160,7 @@ export class FrenchHorn3D {
     this.group.add(stand);
   }
 
-  _buildFrenchHorn() {
+  _buildFrenchHorn(section) {
     const horn = new THREE.Group();
     this.hornBody = horn;
     horn.position.set(0, 0, 0);
@@ -193,7 +193,7 @@ export class FrenchHorn3D {
 
     // 4. Leadpipe & Conical Mouthpiece (runs up the left side towards 10 o'clock)
     const leadCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.04, 0.02, 0.010),
+      new THREE.Vector3(-0.04, 0.02, section ? 0.041 : 0.010),
       new THREE.Vector3(-0.10, 0.07, 0.015),
       new THREE.Vector3(-0.16, 0.12, 0.020),
       new THREE.Vector3(-0.21, 0.16, 0.025)
@@ -226,7 +226,7 @@ export class FrenchHorn3D {
     mpRim.position.y = 0.035;
     mpRim.rotation.x = Math.PI / 2;
     mpGroup.add(mpRim);
-    this.airIntake = new AirIntakeEffect(mpGroup, {
+    if (!section) this.airIntake = new AirIntakeEffect(mpGroup, {
       origin: new THREE.Vector3(0, 0.035, 0),
       outwardDirection: new THREE.Vector3(0, 1, 0),
       distance: 0.14
@@ -244,7 +244,7 @@ export class FrenchHorn3D {
 
     // 5. Rotary Valve Cluster (3 rotary valves inside the upper-left of the hoop)
     const valveCluster = new THREE.Group();
-    valveCluster.position.set(-0.02, 0.02, 0.0);
+    valveCluster.position.set(-0.02, 0.02, section ? 0.041 : 0);
 
     for (let i = 0; i < 3; i++) {
       const vGroup = new THREE.Group();
@@ -276,34 +276,36 @@ export class FrenchHorn3D {
 
       // Spatula lever extending upwards towards 11 o'clock
       const spatulaGroup = new THREE.Group();
-      spatulaGroup.position.set(0, 0.018, 0);
+      spatulaGroup.position.set(0, 0.018, section ? 0.006 : 0);
 
       const spatulaStem = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0022, 0.0022, 0.038, 8),
         this.silverMaterial
       );
-      spatulaStem.position.set(-0.006, 0.018, 0.006);
+      spatulaStem.position.set(-0.006, 0.018, section ? 0 : 0.006);
       spatulaStem.rotation.z = 0.35;
       spatulaGroup.add(spatulaStem);
 
       // Oval paddle button for finger
       const spatulaPaddle = new THREE.Mesh(
-        new THREE.BoxGeometry(0.012, 0.003, 0.016),
+        section ? new THREE.SphereGeometry(1, 18, 10).scale(0.010, 0.0025, 0.013)
+          : new THREE.BoxGeometry(0.012, 0.003, 0.016),
         this.silverMaterial
       );
-      spatulaPaddle.position.set(-0.012, 0.038, 0.008);
+      spatulaPaddle.position.set(-0.012, 0.038, section ? 0.002 : 0.008);
       spatulaPaddle.rotation.z = 0.35;
       spatulaGroup.add(spatulaPaddle);
 
       vGroup.add(spatulaGroup);
 
-      // Valve slide U-tube extending downward
-      const slideU = new THREE.Mesh(
-        new THREE.TorusGeometry(0.022 + i * 0.006, 0.0055, 8, 16, Math.PI),
-        this.brassMaterial
-      );
-      slideU.position.set(0, -0.026, 0);
-      vGroup.add(slideU);
+      if (!section) {
+        const slideU = new THREE.Mesh(
+          new THREE.TorusGeometry(0.022 + i * 0.006, 0.0055, 8, 16, Math.PI),
+          this.brassMaterial
+        );
+        slideU.position.set(0, -0.026, 0);
+        vGroup.add(slideU);
+      }
 
       valveCluster.add(vGroup);
       this.valves.push({
@@ -320,6 +322,11 @@ export class FrenchHorn3D {
       this.silverMaterial
     );
     brace1.position.set(-0.11, -0.08, 0);
+    if (section) {
+      brace1.position.set(-0.105, -0.082, -0.003);
+      brace1.rotation.z = -1.48;
+      brace1.scale.y = 1.32;
+    }
     horn.add(brace1);
 
     const brace2 = new THREE.Mesh(
@@ -327,6 +334,10 @@ export class FrenchHorn3D {
       this.silverMaterial
     );
     brace2.position.set(0.09, -0.09, 0);
+    if (section) {
+      brace2.position.set(0.103, -0.106, -0.003);
+      brace2.rotation.z = 1.28;
+    }
     horn.add(brace2);
 
     // 6. Bell Branch & Flared Bell ("solo era corregir el cono")

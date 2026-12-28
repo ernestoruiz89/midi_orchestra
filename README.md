@@ -11,6 +11,14 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Orchestral brass
+
+General MIDI Brass Section (program 61, counting from zero) creates a stage with three trumpets, two French horns, two trombones and a four-valve tuba. Choose **Brass** in **MIDI Track Mapping** to use it with another track. The mixer controls the section as a whole. Separate solo programs keep their original models.
+
+The section plays a single note in unison and distributes chords from high to low. Track names such as **Trumpets**, **Horn II**, **Trombones** or **Tuba** assign specific parts. The animation uses the open harmonics of each instrument to select valves and slide positions. Only the display folds notes into the playable range. Use **Valve detail** to inspect the pistons and **Trombones** to see the slides.
+
+With Vite running, use `node scripts/verify-brass.mjs` to check the mechanics, MIDI routing, playback controls, cameras and layout with strings and choir.
+
 ## Orchestral strings
 
 General MIDI String Ensemble 1 and 2 (programs 48 and 49, counting from zero) share a dedicated stage with four floating violins, two violas and two cellos. Each track retains its MIDI channel and sound. Choose **Strings** in **MIDI Track Mapping** to assign a different track. The toolbar includes **Strings**, **Violins**, **Violas**, **Cellos** and **Bow detail**.

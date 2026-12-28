@@ -469,7 +469,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
-          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
+          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -1000,6 +1000,7 @@ export class UIManager {
     const availableInstruments = [
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
       { id: 'strings', label: i18n.t('camera.strings') },
+      { id: 'brass', label: i18n.t('camera.brass') },
       { id: 'choir', label: i18n.t('camera.choir') },
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
@@ -1298,7 +1299,7 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const ensemble = preset.match(/^(hammond|pipeOrgan|choir|strings)(?=_|$)/)?.[0];
+      const ensemble = preset.match(/^(hammond|pipeOrgan|choir|strings|brass)(?=_|$)/)?.[0];
       if (ensemble && !this.sceneManager.allInstruments[ensemble]) {
         this._selectCameraPreset('overview');
       } else if (piano && !this.sceneManager.allInstruments[piano]) {
@@ -1345,6 +1346,7 @@ export class UIManager {
       }, {});
       this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
       this.sceneManager.allInstruments.strings?.setTracks(this.midiPlayer.trackInfos);
+      this.sceneManager.allInstruments.brass?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.choir?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.hammond?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.pipeOrgan?.setTracks(this.midiPlayer.trackInfos);
@@ -1372,6 +1374,7 @@ export class UIManager {
         const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar')) ||
           (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan')) ||
           (preset.startsWith('hammond_') && activeSet.has('hammond')) ||
+          (preset.startsWith('brass_') && activeSet.has('brass')) ||
           (preset.startsWith('strings_') && activeSet.has('strings')) ||
           (preset.startsWith('choir_') && activeSet.has('choir'));
         btn.style.display = isPresent ? 'inline-flex' : 'none';

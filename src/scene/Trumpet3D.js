@@ -19,7 +19,7 @@ import { AirIntakeEffect } from './AirIntakeEffect.js';
  * - Sturdy stage tripod stand
  */
 export class Trumpet3D {
-  constructor(scene) {
+  constructor(scene, { section = false } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     // Positioned on stage right
@@ -34,9 +34,9 @@ export class Trumpet3D {
     this.airIntake = null;
 
     this._buildMaterials();
-    this._buildStand();
-    this._buildTrumpet();
-    this._buildShockwaveRings();
+    if (!section) this._buildStand();
+    this._buildTrumpet(section);
+    if (!section) this._buildShockwaveRings();
 
     this.scene.add(this.group);
   }
@@ -166,7 +166,7 @@ export class Trumpet3D {
     this.group.add(stand);
   }
 
-  _buildTrumpet() {
+  _buildTrumpet(section) {
     const body = new THREE.Group();
     this.trumpetBody = body;
 
@@ -250,11 +250,12 @@ export class Trumpet3D {
       pistonGroup.position.set(vx, 0.066, 0);
 
       // Thin silver stem
+      const travel = section ? 0.026 : 0.056;
       const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.003, 0.003, 0.055, 8),
+        new THREE.CylinderGeometry(0.003, 0.003, travel, 12),
         this.silverMaterial
       );
-      stem.position.y = 0.028;
+      stem.position.y = travel / 2;
       pistonGroup.add(stem);
 
       // Gold knurled finger button
@@ -262,7 +263,7 @@ export class Trumpet3D {
         new THREE.CylinderGeometry(0.012, 0.012, 0.006, 16),
         this.brassMaterial
       );
-      button.position.y = 0.056;
+      button.position.y = travel;
       pistonGroup.add(button);
 
       // Pearl inlay
@@ -270,7 +271,7 @@ export class Trumpet3D {
         new THREE.CylinderGeometry(0.010, 0.010, 0.003, 16),
         this.pearlMaterial
       );
-      pearl.position.y = 0.059;
+      pearl.position.y = travel + 0.003;
       pistonGroup.add(pearl);
 
       body.add(pistonGroup);
@@ -385,7 +386,7 @@ export class Trumpet3D {
     );
     mpRim.position.x = 0.063;
     mpGroup.add(mpRim);
-    this.airIntake = new AirIntakeEffect(mpGroup, {
+    if (!section) this.airIntake = new AirIntakeEffect(mpGroup, {
       origin: new THREE.Vector3(0.063, 0, 0),
       outwardDirection: new THREE.Vector3(1, 0, 0),
       distance: 0.14
@@ -474,8 +475,13 @@ export class Trumpet3D {
     // 180° U-bend in YZ plane
     const s2R = Math.abs(s2Y_top - s2Y_bot) / 2;
     const s2BendGeom = new THREE.TorusGeometry(s2R, tr * 0.9, 10, 20, Math.PI);
-    s2BendGeom.rotateY(Math.PI / 2);
-    s2BendGeom.rotateZ(Math.PI / 2);
+    if (section) {
+      s2BendGeom.rotateZ(Math.PI / 2);
+      s2BendGeom.rotateY(Math.PI / 2);
+    } else {
+      s2BendGeom.rotateY(Math.PI / 2);
+      s2BendGeom.rotateZ(Math.PI / 2);
+    }
     const s2Bend = new THREE.Mesh(s2BendGeom, this.brassMaterial);
     s2Bend.position.set(v2X, 0, s2Z_end);
     body.add(s2Bend);

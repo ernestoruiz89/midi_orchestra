@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { mergeStaticMeshes } from './StaticMeshes.js';
 
 // The shell travels with the section. All curves are in stage metres.
-export function buildStringStage(parent) {
+export function buildSectionStage(parent, family) {
+  const metals = family === 'brass';
   const shell = new THREE.Group();
-  shell.name = 'string-stage';
+  shell.name = metals ? 'brass-stage' : 'string-stage';
   parent.add(shell);
   const finish = (color, roughness, metalness = 0) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide });
   const gold = finish(0xd2913d, 0.33, 0.63);
-  const walnut = finish(0x47211c, 0.44);
-  const lacquer = finish(0x27202a, 0.42);
+  const walnut = finish(metals ? 0x361719 : 0x47211c, 0.44);
+  const lacquer = finish(metals ? 0x121719 : 0x27202a, 0.42);
   const brass = new THREE.MeshBasicMaterial({ color: 0xca9154 });
   const lamp = new THREE.MeshBasicMaterial({ color: 0xffdb93, toneMapped: false });
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -74,8 +75,8 @@ export function buildStringStage(parent) {
     const edge = Math.exp(-6 * (2.04 - Math.abs(x))) * (0.2 + 0.9 * Math.sin(t * Math.PI) ** 2);
     const foot = Math.exp(-6 * t) * (0.08 + 1.35 * Math.cos(x * 3.25) ** 12);
     const warm = (foot + edge) * (0.32 + 0.68 * pile);
-    colors.push(0.007 * pile * beam + 0.118 * warm, 0.037 * pile * beam + 0.047 * warm,
-      0.062 * pile * beam + 0.014 * warm);
+    colors.push(0.007 * pile * beam + 0.118 * warm, (metals ? 0.054 : 0.037) * pile * beam + 0.047 * warm,
+      (metals ? 0.033 : 0.062) * pile * beam + 0.014 * warm);
     pos.setXYZ(i, x, y, back(x) + 0.064 * wave + 0.012);
   }
   fabric.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -108,8 +109,26 @@ export function buildStringStage(parent) {
     }
     for (const y of [1.06, 1.21, 1.69, 1.84]) column(y, 0.074, 0.022, gold, 0.094);
   }
-  // A small gilded lyre marks the centre of the arch.
   const crest = (x, y) => V(x, 2.566 + y, back(0) + 0.124);
+  if (metals) {
+    // Two crossed fanfare trumpets and a fan of slender brass rays.
+    for (const side of [-1, 1]) {
+      const a = crest(-0.133 * side, -0.088), b = crest(0.139 * side, 0.082);
+      const axis = b.clone().sub(a).normalize();
+      moulding([a, b], 0.008, brass);
+      const flare = piece(new THREE.CylinderGeometry(0.046, 0.007, 0.085, 18), brass);
+      flare.position.copy(b).addScaledVector(axis, -0.01);
+      flare.quaternion.setFromUnitVectors(V(0, 1, 0), axis);
+      moulding([crest(-0.08 * side, -0.054), crest(-0.044 * side, -0.074),
+        crest(0.069 * side, 0), crest(0.054 * side, 0.028)], 0.0045, brass);
+    }
+    for (let i = -2; i <= 2; i++) {
+      moulding([crest(i * 0.013, 0.039), crest(i * 0.038, 0.15 - 0.014 * Math.abs(i))], 0.003, brass);
+    }
+    mergeStaticMeshes(shell, [...shell.children]);
+    return;
+  }
+  // A small gilded lyre marks the centre of the string arch.
   for (const side of [-1, 1]) {
     moulding([[0, -0.126], [0.109, -0.067], [0.103, 0.035], [0.086, 0.106], [0.128, 0.133]]
       .map(([x, y]) => crest(side * x, y)), 0.011, brass);

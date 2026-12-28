@@ -199,6 +199,7 @@ export class SceneManager {
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
       strings: { width: 4.4, depth: 2.68, priority: 96 },
+      brass: { width: 4.4, depth: 2.68, priority: 96 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
@@ -496,10 +497,8 @@ export class SceneManager {
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
-    const soloChoir = activeKeys.length === 1 && activeKeys[0] === 'choir';
-    const soloStrings = activeKeys.length === 1 && activeKeys[0] === 'strings';
-    const pairedSections = activeKeys.length === 2 && activeKeys.includes('strings') && activeKeys.includes('choir');
-    const centerStage = soloKeyboard || soloChoir || soloStrings || pairedSections;
+    const sections = ['strings', 'brass', 'choir'].filter(key => activeKeys.includes(key));
+    const centerStage = soloKeyboard || sections.length === activeKeys.length;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -512,9 +511,9 @@ export class SceneManager {
     const placements = new Map();
     const drumUnit = units.find(unit => unit.family === 'drums');
     const organ = units.find(unit => unit.family === 'pipeOrgan');
-    const choir = units.find(unit => unit.family === 'choir');
-    const section = units.find(unit => unit.family === 'strings');
-    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ && unit !== choir && unit !== section);
+    const alcoves = sections.map(key => units.find(unit => unit.family === key));
+    const featured = [...alcoves, organ].filter(Boolean);
+    const remaining = units.filter(unit => unit !== drumUnit && !featured.includes(unit));
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
     const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
@@ -812,9 +811,11 @@ export class SceneManager {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
-      if (pairedSections) {
-        placements.set('strings', { x: -2.34, z: 0.15, y: 0 });
-        placements.set('choir', { x: 2.34, z: 0.15, y: 0 });
+      if (sections.length) {
+        sections.forEach((key, i) => {
+          const x = (i - (sections.length - 1) / 2) * 4.78;
+          placements.set(key, { x, z: 0.15, y: 0 });
+        });
       } else {
         placements.set(activeKeys[0], { x: 0.0, z: 0.15, y: 0.0 });
       }
@@ -951,29 +952,48 @@ export class SceneManager {
       });
     }
 
-    this._resolveInstrumentCollisions(units, placements);
-    // Use opposite wings for the two alcoves. A third large backdrop
-    // (the pipe case) belongs upstage, clear of both side stages.
-    if (section && choir && organ) placements.set(organ.id, { x: 0, y: 0, z: -4.32 });
-    for (const featured of [organ, choir, section]) {
-      if (!featured || centerStage || placements.has(featured.id)) continue;
+    if (!centerStage) this._resolveInstrumentCollisions(units, placements);
+    // Reserve opposite wings for the first two shells. Place any additional
+    // backdrops upstage, with enough space for a pipe case beside the choir.
+    if (!centerStage) {
+      const rear = featured.slice(2);
+      // Test the gaps in the rear row, including instruments already placed
+      // behind the riser, before committing to a position for each backdrop.
+      for (const unit of rear) {
+        const z = -4.32;
+        const intervals = [];
+        for (const other of units) {
+          const p = placements.get(other.id);
+          if (!p || Math.abs(p.z - z) > (unit.depth + other.depth) / 2 + 0.2) continue;
+          const gap = (unit.width + other.width) / 2 + 0.22;
+          intervals.push([p.x - gap, p.x + gap]);
+        }
+        const limit = 9.35 - unit.width / 2;
+        const candidates = [0, -limit, limit, ...intervals.flat()].filter(x => Math.abs(x) <= limit);
+        const cost = x => intervals.reduce((sum, [a, b]) =>
+          sum + Math.max(0, Math.min(x - a, b - x)), Math.abs(x) * 0.01);
+        const x = candidates.reduce((best, v) => cost(v) < cost(best) ? v : best);
+        placements.set(unit.id, { x, y: 0, z });
+      }
       let left = -2.4, right = 2.4;
       for (const unit of units) {
         const p = placements.get(unit.id);
-        if (!p) continue;
+        if (!p || rear.includes(unit)) continue;
         left = Math.min(left, p.x - unit.width / 2);
         right = Math.max(right, p.x + unit.width / 2);
       }
-      const offset = featured.width / 2 + 0.38;
-      const wingLeft = section && choir ? featured === section : -left <= right;
-      const x = wingLeft ? left - offset : right + offset;
-      placements.set(featured.id, { x, y: 0, z: featured === organ ? -1.15 : featured === section ? 0.23 : -0.32 });
+      featured.slice(0, 2).forEach((unit, index) => {
+        const offset = unit.width / 2 + 0.38;
+        const wingLeft = featured.length > 1 ? index === 0 : -left <= right;
+        const x = wingLeft ? left - offset : right + offset;
+        const z = unit === organ ? -1.15 : unit.family === 'choir' ? -0.32 : 0.23;
+        placements.set(unit.id, { x, y: 0, z });
+      });
     }
-    if (section) {
-      // Turn the alcove towards the audience so the cello scrolls don't
-      // obscure the rear violins in the overview. Measure after rotating.
-      const side = Math.sign(placements.get(section.id).x);
-      this.allInstruments.strings.group.rotation.y = -side * 0.235;
+    for (const unit of alcoves) {
+      if (unit.family === 'choir') continue;
+      const side = Math.sign(placements.get(unit.id).x);
+      this.allInstruments[unit.family].group.rotation.y = -side * 0.235;
     }
     this._constrainPlacementsToStage(units, placements);
 
@@ -1142,7 +1162,7 @@ export class SceneManager {
 
         gsap.killTweensOf(instrument.group.position);
         // Never slide a full ensemble or a pipe case through the band.
-        if (animate && unit !== organ && unit !== choir && unit !== section) {
+        if (animate && !featured.includes(unit)) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1286,6 +1306,7 @@ export class SceneManager {
       piano: 'piano',
       choir: 'accordion',
       strings: 'violin',
+      brass: 'trumpet',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',
