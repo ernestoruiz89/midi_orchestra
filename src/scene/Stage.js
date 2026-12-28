@@ -392,7 +392,7 @@ export class Stage {
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin'],
       cello_spot: 'cello',
-      flute_spot: ['flute', 'clarinet'],
+      flute_spot: ['woodwinds', 'flute', 'clarinet'],
       accordion_spot: ['choir', 'accordion'],
       harp_spot: 'harp',
       harmonica_spot: 'harmonica'
@@ -477,7 +477,7 @@ export class Stage {
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin'],
       cello_spot: ['cello'],
-      flute_spot: ['flute', 'clarinet'],
+      flute_spot: ['woodwinds', 'flute', 'clarinet'],
       accordion_spot: ['choir', 'accordion'],
       harp_spot: ['harp'],
       harmonica_spot: ['harmonica']

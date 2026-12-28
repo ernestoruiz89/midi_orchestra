@@ -200,6 +200,7 @@ export class SceneManager {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
       strings: { width: 4.4, depth: 2.68, priority: 96 },
       brass: { width: 4.4, depth: 2.68, priority: 96 },
+      woodwinds: { width: 4.4, depth: 2.68, priority: 96 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
@@ -497,7 +498,7 @@ export class SceneManager {
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
-    const sections = ['strings', 'brass', 'choir'].filter(key => activeKeys.includes(key));
+    const sections = ['strings', 'woodwinds', 'brass', 'choir'].filter(key => activeKeys.includes(key));
     const centerStage = soloKeyboard || sections.length === activeKeys.length;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
@@ -813,7 +814,7 @@ export class SceneManager {
       }
       if (sections.length) {
         sections.forEach((key, i) => {
-          const x = (i - (sections.length - 1) / 2) * 4.78;
+          const x = (i - (sections.length - 1) / 2) * (sections.length === 4 ? 4.60 : 4.78);
           placements.set(key, { x, z: 0.15, y: 0 });
         });
       } else {
@@ -993,7 +994,7 @@ export class SceneManager {
     for (const unit of alcoves) {
       if (unit.family === 'choir') continue;
       const side = Math.sign(placements.get(unit.id).x);
-      this.allInstruments[unit.family].group.rotation.y = -side * 0.235;
+      this.allInstruments[unit.family].group.rotation.y = -side * (centerStage && sections.length === 4 ? 0.065 : 0.235);
     }
     this._constrainPlacementsToStage(units, placements);
 
@@ -1307,6 +1308,7 @@ export class SceneManager {
       choir: 'accordion',
       strings: 'violin',
       brass: 'trumpet',
+      woodwinds: 'flute',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',

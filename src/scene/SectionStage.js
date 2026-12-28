@@ -4,14 +4,15 @@ import { mergeStaticMeshes } from './StaticMeshes.js';
 // The shell travels with the section. All curves are in stage metres.
 export function buildSectionStage(parent, family) {
   const metals = family === 'brass';
+  const winds = family === 'woodwinds';
   const shell = new THREE.Group();
-  shell.name = metals ? 'brass-stage' : 'string-stage';
+  shell.name = family === 'strings' ? 'string-stage' : family + '-stage';
   parent.add(shell);
   const finish = (color, roughness, metalness = 0) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide });
   const gold = finish(0xd2913d, 0.33, 0.63);
-  const walnut = finish(metals ? 0x361719 : 0x47211c, 0.44);
-  const lacquer = finish(metals ? 0x121719 : 0x27202a, 0.42);
+  const walnut = finish(winds ? 0x3b1711 : metals ? 0x361719 : 0x47211c, 0.44);
+  const lacquer = finish(winds ? 0x19151b : metals ? 0x121719 : 0x27202a, 0.42);
   const brass = new THREE.MeshBasicMaterial({ color: 0xca9154 });
   const lamp = new THREE.MeshBasicMaterial({ color: 0xffdb93, toneMapped: false });
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -75,8 +76,9 @@ export function buildSectionStage(parent, family) {
     const edge = Math.exp(-6 * (2.04 - Math.abs(x))) * (0.2 + 0.9 * Math.sin(t * Math.PI) ** 2);
     const foot = Math.exp(-6 * t) * (0.08 + 1.35 * Math.cos(x * 3.25) ** 12);
     const warm = (foot + edge) * (0.32 + 0.68 * pile);
-    colors.push(0.007 * pile * beam + 0.118 * warm, (metals ? 0.054 : 0.037) * pile * beam + 0.047 * warm,
-      (metals ? 0.033 : 0.062) * pile * beam + 0.014 * warm);
+    colors.push((winds ? 0.183 : 0.007) * pile * beam + 0.118 * warm,
+      (winds ? 0.055 : metals ? 0.054 : 0.037) * pile * beam + 0.047 * warm,
+      (winds ? 0.006 : metals ? 0.033 : 0.062) * pile * beam + 0.014 * warm);
     pos.setXYZ(i, x, y, back(x) + 0.064 * wave + 0.012);
   }
   fabric.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -110,6 +112,22 @@ export function buildSectionStage(parent, family) {
     for (const y of [1.06, 1.21, 1.69, 1.84]) column(y, 0.074, 0.022, gold, 0.094);
   }
   const crest = (x, y) => V(x, 2.566 + y, back(0) + 0.124);
+  if (winds) {
+    // Gilded ginkgo leaves over a pair of reeds.
+    for (const side of [-1, 1]) {
+      moulding([crest(-0.072 * side, -0.108), crest(0, -0.047), crest(0.059 * side, 0.018),
+        crest(0.083 * side, 0.105)], 0.007, brass);
+      for (let i = 0; i < 5; i++) {
+        const x = 0.032 + i * 0.037;
+        const y = 0.145 - i * i * 0.007;
+        moulding([crest(0.018 * side, -0.029), crest(0.62 * x * side, y * 0.79),
+          crest(x * side, y)], 0.005, brass);
+        piece(new THREE.SphereGeometry(0.009, 10, 8), brass, ...crest(x * side, y).toArray());
+      }
+    }
+    mergeStaticMeshes(shell, [...shell.children]);
+    return;
+  }
   if (metals) {
     // Two crossed fanfare trumpets and a fan of slender brass rays.
     for (const side of [-1, 1]) {

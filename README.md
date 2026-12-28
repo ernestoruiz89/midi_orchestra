@@ -11,6 +11,16 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Orchestral woodwinds
+
+The **Woodwinds** stage holds a piccolo, concert flute, oboe, English horn, two clarinets and two bassoons. Select **Woodwinds** in **MIDI Track Mapping** or use an ensemble name such as **Maderas**. A reduction from a different instrument uses a flute sound. A single reduction plays in unison and divides chords across the stage.
+
+GM oboe, English horn, bassoon and piccolo (68–70 and 72, counting from zero) animate their own desks. Flute and clarinet (73 and 71) automatically join when there are multiple woodwind tracks. A lone flute or clarinet keeps its solo view. Explicit solo assignments take priority. The combined mixer strip preserves each MIDI part's channel and program.
+
+Use **Clarinet I**, **Clarinet II**, **Fagot I** and **Fagot II** to assign independent players. Unnumbered pairs are ordered by mean pitch. **Key detail** shows the moving pads. The animation approximates fingerings and register changes, folding extreme pitches by octaves for display only.
+
+With Vite running, use `node scripts/verify-woodwinds.mjs` to check key movement, independent releases, program routing, transport controls and the four stages together.
+
 ## Orchestral brass
 
 General MIDI Brass Section (program 61, counting from zero) creates a stage with three trumpets, two French horns, two trombones and a four-valve tuba. Choose **Brass** in **MIDI Track Mapping** to use it with another track. The mixer controls the section as a whole. Separate solo programs keep their original models.

@@ -17,7 +17,7 @@ export class OrchestralSection {
     const free = new Set(this.players.map(p => p.seat));
     const unnamed = [];
     for (const track of parts) {
-      const seats = this.section(track.name || '');
+      const seats = this.section(track.name || '', track, parts);
       if (!seats) {
         unnamed.push(track);
         continue;

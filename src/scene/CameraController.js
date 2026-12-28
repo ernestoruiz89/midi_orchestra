@@ -118,6 +118,7 @@ export class CameraController {
     this._choirPresets(local);
     this._stringsPresets(local);
     this._brassPresets(local);
+    this._woodwindPresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -206,9 +207,12 @@ export class CameraController {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
     const sections = name === 'overview' && this.sectionCount > 1;
-    if (name.startsWith('strings') || name.startsWith('brass') ||
+    if (name.startsWith('strings') || name.startsWith('brass') || name.startsWith('woodwinds') ||
         (name === 'overview' && this.soloOrchestra) || sections) {
       const [width, height] = ({
+        woodwinds_closeup: [2.98, 0.67], woodwinds_side: [1.17, 1.64],
+        woodwinds_low: [0.76, 1.11], woodwinds_sweep: [1.04, 1.54],
+        woodwinds_neck: [0.223, 0.304], woodwinds_overhead: [1.0, 1.69],
         brass_closeup: [1.13, 0.55], brass_side: [1.86, 0.68], brass_sweep: [1.11, 0.78],
         brass_low: [1.10, 1.47], brass_neck: [0.36, 0.275],
         strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
@@ -269,6 +273,16 @@ export class CameraController {
     return { pos, target };
   }
 
+  _woodwindPresets(local) {
+    this.presets.woodwinds = { pos: local(0.05, 1.7, 4.3), target: local(0, 1.295, -0.08) };
+    this.presets.woodwinds_closeup = { pos: local(-0.04, 2.22, 1.88), target: local(0, 2.09, -0.176) };
+    this.presets.woodwinds_side = { pos: local(-1.26, 1.26, 1.81), target: local(-0.84, 1.19, 0) };
+    this.presets.woodwinds_overhead = { pos: local(1.41, 1.23, 1.94), target: local(0.85, 1.207, 0) };
+    this.presets.woodwinds_sweep = { pos: local(0.04, 1.27, 2.11), target: local(0, 1.16, 0.29) };
+    this.presets.woodwinds_low = { pos: local(1.93, 1.91, 0.77), target: local(1.518, 1.88, -0.44) };
+    this.presets.woodwinds_neck = { pos: local(-0.597, 1.36, 0.34), target: local(-0.807, 1.295, 0.026) };
+  }
+
   _brassPresets(local) {
     this.presets.brass = { pos: local(0.07, 1.66, 4.31), target: local(0, 1.30, -0.07) };
     this.presets.brass_closeup = { pos: local(-0.04, 2.26, 0.46), target: local(-0.075, 2.12, -0.46) };
@@ -320,6 +334,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'woodwinds') {
+      this._woodwindPresets(localToWorld);
+      return;
+    }
     if (name === 'brass') {
       this._brassPresets(localToWorld);
       return;
@@ -826,10 +844,10 @@ export class CameraController {
 
   updateOverviewPreset(bounds, activeKeys = []) {
     const solo = activeKeys.length === 1 ? activeKeys[0] : null;
-    this.soloOrchestra = solo === 'strings' || solo === 'brass';
+    this.soloOrchestra = solo === 'strings' || solo === 'brass' || solo === 'woodwinds';
     this.soloChoir = solo === 'choir';
     this.soloHammond = solo === 'hammond';
-    this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
+    this.sectionCount = activeKeys.every(key => ['strings', 'woodwinds', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
