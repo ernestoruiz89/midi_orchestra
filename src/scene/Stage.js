@@ -385,7 +385,7 @@ export class Stage {
 
   updateSpotlightsForActiveInstruments(activeSet, assignedKeys = activeSet) {
     const spotMap = {
-      piano_spot: ['piano', 'synth'],
+      piano_spot: ['piano', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
       drum_spot: ['drums', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
       guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],
@@ -470,7 +470,7 @@ export class Stage {
 
   updateInstrumentLayout(positionMap) {
     const spotFamilies = {
-      piano_spot: ['piano', 'synth'],
+      piano_spot: ['piano', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
       drum_spot: ['drums', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
       guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],

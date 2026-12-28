@@ -198,6 +198,7 @@ export class SceneManager {
   _getLayoutFootprint(family) {
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
+      pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
       drums: { width: 4.4, depth: 3.1, priority: 100 },
       synth: { width: 1.8, depth: 1.8, priority: 88 },
       xylophone: { width: 1.8, depth: 1.7, priority: 84 },
@@ -491,10 +492,10 @@ export class SceneManager {
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
-    const isSoloPiano = activeKeys.length === 1 && activeKeys[0] === 'piano';
+    const soloKeyboard = activeKeys.length === 1 && ['piano', 'pipeOrgan'].includes(activeKeys[0]);
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
-      pianoInst.setGrandPianoMode(isSoloPiano);
+      pianoInst.setGrandPianoMode(soloKeyboard);
     }
 
     this.stageShadows?.rebuild();
@@ -503,7 +504,8 @@ export class SceneManager {
     const units = this._buildLayoutUnits(activeKeys, prominenceByInstrument);
     const placements = new Map();
     const drumUnit = units.find(unit => unit.family === 'drums');
-    const remaining = units.filter(unit => unit !== drumUnit);
+    const organ = units.find(unit => unit.family === 'pipeOrgan');
+    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ);
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
     const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
@@ -797,11 +799,11 @@ export class SceneManager {
       }
     );
 
-    if (isSoloPiano) {
+    if (soloKeyboard) {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
-      placements.set('piano', { x: 0.0, z: 0.15, y: 0.0 });
+      placements.set(activeKeys[0], { x: 0.0, z: 0.15, y: 0.0 });
     } else if (drumUnit) {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(true);
@@ -936,6 +938,20 @@ export class SceneManager {
     }
 
     this._resolveInstrumentCollisions(units, placements);
+    if (organ && !soloKeyboard) {
+      // A tall case in the keyboard rows hides the strings behind it. Reserve
+      // a sight line to the console on the less crowded wing of the stage.
+      let left = -2.4, right = 2.4;
+      for (const unit of units) {
+        const p = placements.get(unit.id);
+        if (!p) continue;
+        left = Math.min(left, p.x - unit.width / 2);
+        right = Math.max(right, p.x + unit.width / 2);
+      }
+      const offset = organ.width / 2 + 0.38;
+      const x = -left <= right ? left - offset : right + offset;
+      placements.set(organ.id, { x, y: 0, z: -1.15 });
+    }
     this._constrainPlacementsToStage(units, placements);
 
     const cameraTargets = new Map();
@@ -964,7 +980,7 @@ export class SceneManager {
         const home = this.instrumentHomeTransforms.get(key);
         const family = this._getInstrumentFamily(key);
         const isRiserPercussion = riserPercussion.includes(family);
-        const onRiserByCoords = !isSoloPiano && placement.z >= riserMinZ && placement.z <= 1.35 && placement.x >= -2.30 && placement.x <= 2.30;
+        const onRiserByCoords = !soloKeyboard && placement.z >= riserMinZ && placement.z <= 1.35 && placement.x >= -2.30 && placement.x <= 2.30;
         const isRiserInstrument = isRiserPercussion || onRiserByCoords;
         const riserElevation = onRiserByCoords ? 0.20 : this.getStageFloorElevation(placement.x, placement.z);
         const baseY = placement.y !== undefined
@@ -1019,7 +1035,7 @@ export class SceneManager {
       let stackTargetPosition = null;
       if (isKeyboardStack && primaryInstrument) {
         stackTargetPosition = computedTargets.get(primaryKey)?.clone() || new THREE.Vector3(placement.x, 0, placement.z);
-        if (!riserInstruments.has(primaryKey) && !isSoloPiano) {
+        if (!riserInstruments.has(primaryKey) && !soloKeyboard) {
           primaryInstrument.group.updateWorldMatrix(true, true);
           const box = new THREE.Box3().setFromObject(primaryInstrument.group);
           const size = box.getSize(new THREE.Vector3());
@@ -1048,7 +1064,7 @@ export class SceneManager {
 
         // For instruments on the floor, ensure they maintain clean clearance without being thrown sideways
         if (!isKeyboardStack && !riserInstruments.has(key)) {
-          if (!isSoloPiano) {
+          if (!soloKeyboard) {
             instrument.group.updateWorldMatrix(true, true);
             const box = new THREE.Box3().setFromObject(instrument.group);
             const size = box.getSize(new THREE.Vector3());
@@ -1102,7 +1118,8 @@ export class SceneManager {
         }
 
         gsap.killTweensOf(instrument.group.position);
-        if (animate) {
+        // A pipe case is fixed to the floor, never slide it through the band.
+        if (animate && unit !== organ) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1244,6 +1261,7 @@ export class SceneManager {
     const baseInst = instrument.split('_')[0];
     const spotMap = {
       piano: 'piano',
+      pipeOrgan: 'piano',
       drums: 'drum',
       guitar: 'guitar',
       acousticGuitar: 'guitar',
@@ -1298,13 +1316,13 @@ export class SceneManager {
   }
 
   // Handle Note-Off for 3D Instruments (supporting duplicate instances)
-  handleNoteOff(instrument, midiPitch, noteName, force = false, instanceId = null) {
+  handleNoteOff(instrument, midiPitch, noteName, force = false, instanceId = null, trackIndex = null) {
     this._wakeStage();
     const targetKey = (instanceId && this.allInstruments[instanceId]) ? instanceId : instrument;
     const instObj = this.allInstruments[targetKey];
 
     if (instObj && typeof instObj.onNoteOff === 'function') {
-      instObj.onNoteOff(midiPitch, force);
+      instObj.onNoteOff(midiPitch, force, trackIndex);
     }
   }
 

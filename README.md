@@ -11,6 +11,14 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Pipe organ
+
+General MIDI Church Organ (program 19, counting from zero) uses a single console. You can also choose **Pipe organ** in **MIDI Track Mapping**. Use **Manuals** and **Pedalboard** in the camera bar to see the keys move. MIDI CC11 moves the expression shoe.
+
+Name tracks **Choir**, **Great**, **Swell** or **Pedal** to assign parts to the three manuals and pedalboard. Each division can play the same note independently. With one unnamed part, the visual split is pedal below MIDI 48, Choir at 48–59, Great at 60–71 and Swell from 72. Pitches outside a division’s range move by octaves for display only. The original channels share one mixer strip.
+
+With Vite running, use `node scripts/verify-pipe-organ.mjs` to check key travel, independent releases, expression, audio routing and transport controls.
+
 ## Saved mixes
 
 The mixer starts at 100% (unity gain), preserving the MIDI file's channel volume, expression, and note velocities. Adjustments from 0–200%, Mute/Solo settings, and instrument reassignments are saved in this browser for the exact file name, including its extension and capitalization. Files with the same name share a preset. **Reset Default** removes that file's preset and restores its original instruments and mix. Browser data clearing also removes saved presets.

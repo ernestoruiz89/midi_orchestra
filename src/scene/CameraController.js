@@ -111,6 +111,8 @@ export class CameraController {
       conductor: { pos: new THREE.Vector3(0, 1.8, 5.8), target: new THREE.Vector3(0, 1.8, 0) }
     };
 
+    // Resolve shared organ camera links even before the first layout.
+    this._organPresets((x, y, z) => new THREE.Vector3(x, y, z));
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -198,6 +200,21 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
+    if (name.startsWith('pipeOrgan')) {
+      const width = name === 'pipeOrgan' ? 4.35 : name === 'pipeOrgan_pedals' ? 1.8 : 1.77;
+      const frustum = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      let minDistance = width / (frustum * this.viewportAspect);
+      if (name === 'pipeOrgan') {
+        // Leave room for the camera toolbar above the finials and the
+        // transport below the pedals, including short landscape displays.
+        const clearHeight = Math.max(0.48, 1 - 300 / this.domElement.clientHeight);
+        minDistance = Math.max(minDistance, 4.32 / (frustum * clearHeight));
+        if (this.viewportAspect > 0.9) target.y += 0.4;
+      }
+      const ray = pos.clone().sub(target);
+      if (ray.length() < minDistance) pos.copy(target).add(ray.setLength(minDistance));
+      return { pos, target };
+    }
     if (this.viewportAspect >= 0.9) return { pos, target };
 
     const wideShots = new Set(['overview', 'conductor', 'stage_wing_left', 'stage_wing_right']);
@@ -213,6 +230,16 @@ export class CameraController {
     return { pos, target };
   }
 
+  _organPresets(local) {
+    // Look from inside the proscenium when the organ sits on a wing,
+    // keeping the front truss uprights out of the line of sight.
+    const x = local(0, 0, 0).x;
+    const side = Math.abs(x) > 4 ? -Math.sign(x) * 1.68 : 0.98;
+    this.presets.pipeOrgan = { pos: local(side, 2.07, 5.56), target: local(0, 1.73, -0.28) };
+    this.presets.pipeOrgan_closeup = { pos: local(0.115, 1.49, 1.27), target: local(0, 0.96, 0.18) };
+    this.presets.pipeOrgan_pedals = { pos: local(-0.11, 0.73, 1.65), target: local(0, 0.15, 0.405) };
+  }
+
   updateInstrumentPreset(name, target, size = new THREE.Vector3(1, 1, 1), instrumentGroup = null, origin = null) {
     const rotY = instrumentGroup ? instrumentGroup.rotation.y : 0;
     const cos = Math.cos(rotY);
@@ -224,6 +251,11 @@ export class CameraController {
       basePos.y + ly,
       basePos.z + (-lx * sin + lz * cos)
     );
+
+    if (name === 'pipeOrgan') {
+      this._organPresets(localToWorld);
+      return;
+    }
 
     if (name.startsWith('piano')) {
       const isGrand = Boolean(instrumentGroup?.userData?.isGrandPiano);
@@ -944,6 +976,7 @@ export class CameraController {
       `${base}_sweep`,
       `${base}_neck`,
       `${base}_overhead`,
+      `${base}_pedals`,
       `${base}_side`
     ];
     const available = candidates.filter(k => this.presets[k] !== undefined);

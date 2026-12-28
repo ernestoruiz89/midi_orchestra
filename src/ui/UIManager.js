@@ -469,7 +469,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
-          'piano', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
+          'piano', 'pipeOrgan', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -999,6 +999,7 @@ export class UIManager {
 
     const availableInstruments = [
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
+      { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
       { id: 'drums', label: isEs ? '🥁 Batería Acústica' : '🥁 Acoustic Drums' },
       { id: 'bass', label: isEs ? '🎸 Bajo Eléctrico' : '🎸 Electric Bass' },
       { id: 'doubleBass', label: isEs ? '🎻 Contrabajo / Bajo Acústico' : '🎻 Double Bass / Upright Bass' },
@@ -1245,8 +1246,8 @@ export class UIManager {
     };
 
     // Note Off -> 3D scene dispatch (routed to specific duplicate instance)
-    this.midiPlayer.onNoteOff = (instrument, midiPitch, noteName, force = false, instanceId = null) => {
-      this.sceneManager.handleNoteOff(instrument, midiPitch, noteName, force, instanceId);
+    this.midiPlayer.onNoteOff = (instrument, midiPitch, noteName, force = false, instanceId = null, instanceIndex, trackIndex) => {
+      this.sceneManager.handleNoteOff(instrument, midiPitch, noteName, force, instanceId, trackIndex);
     };
     this.midiPlayer.onResetVisuals = () => this.sceneManager.resetInstrumentAnimations();
 
@@ -1294,13 +1295,15 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      if (piano && !this.sceneManager.allInstruments[piano]) {
+      if (preset.startsWith('pipeOrgan') && !this.sceneManager.allInstruments.pipeOrgan) {
+        this._selectCameraPreset('overview');
+      } else if (piano && !this.sceneManager.allInstruments[piano]) {
         const target = this.sceneManager.allInstruments.piano ? 'piano' : 'overview';
         camera.setPreset(target, 0.72);
         if (!camera.directorMode) {
           this.dom.camButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.preset === target));
         }
-      } else if (piano || preset === 'overview') {
+      } else if (piano || preset.startsWith('pipeOrgan') || preset === 'overview') {
         camera.setPreset(preset, 0.72);
       }
     };
@@ -1337,6 +1340,7 @@ export class UIManager {
         return scores;
       }, {});
       this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
+      this.sceneManager.allInstruments.pipeOrgan?.setTracks(this.midiPlayer.trackInfos);
     }
 
     // 2. Update the 3D stage using the current musical time. Assigned
@@ -1358,7 +1362,8 @@ export class UIManager {
       if (preset === 'overview' || preset === 'conductor') {
         btn.style.display = 'inline-flex';
       } else {
-        const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar'));
+        const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar')) ||
+          (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan'));
         btn.style.display = isPresent ? 'inline-flex' : 'none';
       }
     });

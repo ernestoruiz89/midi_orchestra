@@ -50,7 +50,8 @@ function assignTrackInstances(tracks, pianoLayout) {
   for (const track of tracks) {
     const { instrument, programNumber } = track;
     const mixerIndex = counts.get(instrument) ?? 0;
-    if (instrument !== 'drums') counts.set(instrument, mixerIndex + 1);
+    // All divisions belong to one console and one mixer strip. Keep the original MIDI channels.
+    if (instrument !== 'drums' && instrument !== 'pipeOrgan') counts.set(instrument, mixerIndex + 1);
     track.mixerId = instanceName(instrument, mixerIndex);
 
     let index = instrument === 'tambourine' ? 0 : mixerIndex;
@@ -68,6 +69,7 @@ function assignTrackInstances(tracks, pianoLayout) {
 
 export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
+  pipeOrgan: 19,
   drums: 0,
   guitar: 27,
   acousticGuitar: 25,
@@ -112,7 +114,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 8-15: Chromatic Percussion
   8: 'xylophone', 9: 'xylophone', 10: 'xylophone', 11: 'xylophone', 12: 'xylophone', 13: 'xylophone', 14: 'tubularBells', 15: 'xylophone',
   // 16-23: Organ, Accordion & Harmonica
-  16: 'piano', 17: 'piano', 18: 'piano', 19: 'piano', 20: 'piano', 21: 'accordion', 22: 'harmonica', 23: 'accordion',
+  16: 'piano', 17: 'piano', 18: 'piano', 19: 'pipeOrgan', 20: 'piano', 21: 'accordion', 22: 'harmonica', 23: 'accordion',
   // 24-31: Guitar
   24: 'acousticGuitar', 25: 'acousticGuitar', 26: 'guitar', 27: 'guitar', 28: 'guitar', 29: 'guitar', 30: 'guitar', 31: 'guitar',
   // 32-39: Bass
@@ -144,7 +146,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
-  'piano', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
+  'piano', 'pipeOrgan', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
   'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
@@ -209,6 +211,7 @@ export class MidiPlayer {
     // Real-time instrument activity (0.0 to 1.0) for MIDIJam HUD meters and Director Cam
     this.instrumentActivity = {
       piano: 0,
+      pipeOrgan: 0,
       drums: 0,
       guitar: 0,
       acousticGuitar: 0,
@@ -418,6 +421,9 @@ export class MidiPlayer {
       return 'drums';
     }
 
+    // A studio track can supply its GM program separately from the keyboard family.
+    if (track.programNumber === 19) return 'pipeOrgan';
+
     // 2. Direct valid string instrument (e.g. from studio DemoSongs)
     if (typeof track.instrument === 'string' && VALID_3D_INSTRUMENTS.has(track.instrument)) {
       return track.instrument;
@@ -452,6 +458,12 @@ export class MidiPlayer {
     // Accordion / Acordeón / Bandoneón:
     if (/\b(accordion|acorde[oó]n|bandone[oó]n|concertina)\b/i.test(trackName)) {
       return 'accordion';
+    }
+
+    // Preserve explicitly programmed electric, rock and reed organs above.
+    const normalized = trackName.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/\b(?:(?:pipe|church|cathedral)\s*organ|organo (?:de )?(?:tubos|iglesia)|orgue|hauptwerk|schwellwerk|pedalwerk)\b/.test(normalized)) {
+      return 'pipeOrgan';
     }
 
     // C. Piano / Keyboard / Organ:
@@ -597,6 +609,7 @@ export class MidiPlayer {
     const instFamily = (track.instrument?.family || '').toLowerCase();
     const instName = (track.instrument?.name || '').toLowerCase();
 
+    if (/\b(?:church|pipe) organ\b/.test(instName)) return 'pipeOrgan';
     if (instFamily.includes('piano') || instFamily.includes('organ')) {
       return 'piano';
     }
@@ -674,6 +687,7 @@ export class MidiPlayer {
     const byIndex = assignTrackInstances(this.trackInfos, this.pianoLayout);
     const notesByInstance = new Map();
     this._controllerEvents = [];
+    const organChannels = new Set(this.trackInfos.filter(t => t.instrument === 'pipeOrgan').map(t => t.channel));
 
     this.events.forEach(event => {
       const track = byIndex.get(event.trackIndex);
@@ -687,6 +701,8 @@ export class MidiPlayer {
         event.programNumber = track.programNumber;
         event.channel = track.channel;
       }
+      // Expression can live in a separate track containing only controllers.
+      if (!track && event.type === 'cc') event.instanceId = organChannels.has(event.channel) ? 'pipeOrgan' : undefined;
       if (event.type === 'cc' || event.type === 'pitchBend') this._controllerEvents.push(event);
       if (event.type !== 'on') return;
       const instanceId = event.instanceId || event.instrument;
@@ -962,6 +978,9 @@ export class MidiPlayer {
     if (this.onStateChange) this.onStateChange(true, false);
 
     this._emitVisibleInstruments(this.currentTime, true);
+    // Organ notes have no decay. Restore sustained voices across a pause
+    // or seek, leaving notes at the boundary to the normal scheduler.
+    if (this.currentTime > 0) this._restoreOrgan(this.currentTime, true);
 
     this._startLoop();
   }
@@ -1062,6 +1081,7 @@ export class MidiPlayer {
         });
       } else if (visualDelta > MAX_VISUAL_CATCH_UP_SECONDS) {
         this._releaseAllVisuals();
+        this._restoreOrgan(this.currentTime, false);
       }
       this._emitVisibleInstruments(this.currentTime);
 
@@ -1160,6 +1180,24 @@ export class MidiPlayer {
       if (this.isLooping) this.seek(0);
       else this.stop();
     }
+  }
+
+  _restoreOrgan(time, resumeAudio) {
+    if (!this._activeInstruments.includes('pipeOrgan')) return;
+    let expression = 1;
+    for (const event of this.events) {
+      if (event.time > time || (resumeAudio && event.time >= time - 0.000001)) break;
+      if (event.instanceId !== 'pipeOrgan') continue;
+      if (event.type === 'cc' && event.controller === 11) expression = event.value;
+      if (event.type !== 'on' || event.time + event.duration <= time) continue;
+      if (resumeAudio) {
+        this.soundEngine.triggerNoteOn('pipeOrgan', this._audioClock ? event.midi : event.name, event.velocity, undefined,
+          event.programNumber, event.channel, event.mixerId);
+      }
+      this.onNoteOn?.('pipeOrgan', event.midi, event.name, event.velocity, event.duration,
+        event.instanceId, event.instanceIndex, event.time, event.trackIndex);
+    }
+    if (!resumeAudio) this.onControlChange?.(null, 11, expression, 'pipeOrgan');
   }
 
   _processEventsWindow(startTime, endTime, { audio = true, visual = true, scheduled = false } = {}) {
@@ -1318,7 +1356,7 @@ export class MidiPlayer {
           const visualPitchOff = (ev.instrument === 'drums' && (ev.programNumber === 119 || ev.midi === 119))
             ? 'reverseCymbal'
             : ev.midi;
-          this.onNoteOff(visualInstrument, visualPitchOff, ev.name, false, ev.instanceId, ev.instanceIndex);
+          this.onNoteOff(visualInstrument, visualPitchOff, ev.name, false, ev.instanceId, ev.instanceIndex, ev.trackIndex);
           if (ev.instrument === 'drums' && ev.midi === 69) {
             this.onNoteOff('cabasa', 69, 'Cabasa', false, 'cabasa', 0);
           }
@@ -1385,6 +1423,9 @@ export class MidiPlayer {
     for (const event of pending.values()) {
       if (event.type === 'cc') {
         this.soundEngine.applyMidiControlChange(event.channel, event.controller, event.value);
+        if (event.instanceId === 'pipeOrgan' && event.controller === 11) {
+          this.onControlChange?.(event.channel, event.controller, event.value, event.instanceId);
+        }
       } else if (event.type === 'pitchBend') {
         this.soundEngine.applyMidiPitchBend(event.channel, event.value);
       }

@@ -34,7 +34,7 @@ export const GM_PROGRAM_MAP = {
   16: { sf: 'drawbar_organ', bus: 'piano' },
   17: { sf: 'percussive_organ', bus: 'piano' },
   18: { sf: 'rock_organ', bus: 'piano' },
-  19: { sf: 'church_organ', bus: 'piano' },
+  19: { sf: 'church_organ', bus: 'pipeOrgan' },
   20: { sf: 'reed_organ', bus: 'piano' },
   21: { sf: 'accordion', bus: 'accordion' },
   22: { sf: 'harmonica', bus: 'harmonica' },
@@ -191,7 +191,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
-      'piano', 'piano_2', 'piano_3', 'piano_4', 'drums', 'bass',
+      'piano', 'piano_2', 'piano_3', 'piano_4', 'pipeOrgan', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
@@ -562,7 +562,7 @@ export class SoundEngine {
 
   _buildInstrumentChannels(ctx) {
     const instrumentNames = [
-      'piano', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
+      'piano', 'pipeOrgan', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
       'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
       'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
       'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
@@ -1225,6 +1225,12 @@ export class SoundEngine {
     }).connect(this.channels.piano);
     this.synths.piano.volume.value = 2.0;
 
+    // Keep wind pressure steady while a key is down if the GM engine is unavailable.
+    this.synths.pipeOrgan = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'custom', partials: [1, 0.64, 0.19, 0.36, 0.08, 0.12, 0.05, 0.1] },
+      envelope: { attack: 0.034, decay: 0.1, sustain: 0.96, release: 0.28 }
+    }).connect(this.channels.pipeOrgan);
+
     // Bass: Warm acoustic/electric finger bass
     this.synths.bass = new Tone.MonoSynth({
       oscillator: { type: 'triangle' },
@@ -1413,6 +1419,7 @@ export class SoundEngine {
       if (!sfPlayer) {
         const defaultSfNames = {
           piano: 'acoustic_grand_piano',
+          pipeOrgan: 'church_organ',
           guitar: 'electric_guitar_clean',
           acousticGuitar: 'acoustic_guitar_steel',
           bass: 'electric_bass_finger',
@@ -1810,6 +1817,7 @@ export class SoundEngine {
       }
 
       if (this.synths.piano) this.synths.piano.releaseAll();
+      this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();
       if (this.synths.trumpet) this.synths.trumpet.releaseAll();
       if (this.synths.synth) this.synths.synth.releaseAll();
