@@ -14,11 +14,17 @@ try {
     let meshes = 0;
     scene.scene.traverse(object => { if (object.isMesh) meshes++; });
     const lights = [];
-    scene.scene.traverseVisible(object => { if (object.isLight) lights.push(object.type); });
-    return { assigned: midi.getActiveInstruments().sort(), created: Object.keys(scene.allInstruments).sort(), meshes, lights };
+    scene.scene.traverseVisible(object => {
+      if (object.isLight && object.layers.test(scene.camera.layers)) lights.push(object.type);
+    });
+    const spots = scene.stage.spotlights.filter(spot => spot.light.visible);
+    const steadyOnly = spots.length === 1 && spots[0].steady && !spots[0].light.castShadow;
+    return { assigned: midi.getActiveInstruments().sort(), created: Object.keys(scene.allInstruments).sort(), meshes, lights, steadyOnly };
   });
   assert.deepEqual(initial.created, initial.assigned);
-  assert.equal(initial.lights.includes('SpotLight'), false);
+  // The low quality stage retains its central wash, with no moving spotlights.
+  assert.equal(initial.steadyOnly, true);
+  assert.equal(initial.lights.filter(type => type === 'SpotLight').length, 1);
   assert.equal(initial.lights.includes('PointLight'), false);
   console.log('Initial scene:', initial);
 
@@ -71,6 +77,37 @@ try {
   assert.deepEqual(replacement.created, replacement.assigned);
   assert.equal(replacement.groups, replacement.created.length);
 
+  // Two piano channels in a full band share one keyboard and one camera.
+  await page.evaluate(() => app.uiManager.loadDemoSong('roxette_it_must_have_been_love', { autoplay: false }));
+  const keyboard = await page.evaluate(() => {
+    const { midiPlayer, sceneManager } = app;
+    const tracks = midiPlayer.trackInfos.filter(track => track.instrument === 'piano');
+    return {
+      tracks: tracks.length,
+      models: Object.keys(sceneManager.allInstruments).filter(key => key.startsWith('piano')),
+      grand: sceneManager.allInstruments.piano.isGrandPiano,
+      secondCamera: document.querySelector('[data-preset="piano_2"]').style.display
+    };
+  });
+  assert.deepEqual(keyboard, { tracks: 2, models: ['piano'], grand: false, secondCamera: 'none' });
+
+  // Check actual drum channel dispatch, including simultaneous auxiliary hits.
+  const percussion = await page.evaluate(() => {
+    const { midiPlayer: midi, sceneManager: scene } = app;
+    midi._processTracks({ tracks: [{
+      instrument: 'drums', channel: 9,
+      notes: [36, 54, 83].map(midi => ({ midi, time: 0, duration: 0.1, velocity: 0.8 }))
+    }] });
+    midi._processEventsWindow(-1, 0, { audio: false });
+    return ['tambourine', 'jingleBells'].map(id => {
+      const model = scene.allInstruments[id];
+      const button = document.querySelector(`[data-preset="${id}"]`);
+      return [model.group.visible, model.sparkleParticles.some(p => p.mesh.visible),
+        button.style.display !== 'none', !!scene.cameraController.presets[id + '_closeup']];
+    });
+  });
+  assert.deepEqual(percussion, [[true, true, true, true], [true, true, true, true]]);
+
   // Every supported factory works independently, even a duplicate without tier 1.
   const factoryCount = await page.evaluate(async () => {
     const { instrumentFactories } = await import('/src/scene/InstrumentFactory.js');
@@ -85,9 +122,9 @@ try {
     scene.layoutInstruments([], {}, false);
     return Object.keys(instrumentFactories).length;
   });
-  assert.equal(factoryCount, 46);
+  assert.equal(factoryCount, 54);
   assert.deepEqual(errors, []);
-  console.log('PASS: assignment, visibility, LOD restoration, song changes and 46 isolated factories.');
+  console.log(`PASS: assignment, visibility, LOD restoration, shared piano and ${factoryCount} isolated factories.`);
 } finally {
   await browser.close();
 }

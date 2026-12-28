@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Tambourine3D: Professional Concert Studio Tambourine
@@ -10,20 +11,26 @@ import gsap from 'gsap';
  * - Dynamic physical strike/shake animation, jingle oscillation, and sparkle bursts
  */
 export class Tambourine3D {
-  constructor(scene) {
+  constructor(scene, { jingleBells = false } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
 
     // Floating left wing alongside drum kit
     this.group.position.set(-1.15, 1.08, 0.10);
-    this.group.rotation.set(0.32, 0.22, -0.18);
+    this.group.rotation.set(jingleBells ? 1.08 : 0.88, 0.22, -0.18);
 
-    this.tambourineModel = null;
+    this.radius = jingleBells ? 0.128 : 0.16;
+    this.tambourineModel = new THREE.Group();
+    this.group.add(this.tambourineModel);
     this.jingles = [];
     this.sparkleParticles = [];
 
-    this._buildMaterials();
-    this._buildTambourine();
+    if (jingleBells) {
+      this._buildJingleBells();
+    } else {
+      this._buildMaterials();
+      this._buildTambourine();
+    }
     this._buildParticles();
 
     this.scene.add(this.group);
@@ -32,7 +39,7 @@ export class Tambourine3D {
   _buildMaterials() {
     // 1. Steam-bent polished blonde maple hardwood
     this.woodMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xd69f62,
+      color: 0xb36534,
       roughness: 0.26,
       metalness: 0.04,
       clearcoat: 0.70,
@@ -42,8 +49,9 @@ export class Tambourine3D {
     // 2. Mirror-polished hammered chrome jingles (zils)
     this.jingleMaterial = new THREE.MeshPhysicalMaterial({
       color: 0xf0f4f8,
-      roughness: 0.08,
-      metalness: 0.98,
+      roughness: 0.26,
+      metalness: 0.64,
+      side: THREE.DoubleSide,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02
     });
@@ -67,38 +75,39 @@ export class Tambourine3D {
   }
 
   _buildTambourine() {
-    const root = new THREE.Group();
-    this.tambourineModel = root;
-
-    const radius = 0.14;
-    const hoopHeight = 0.052;
+    const root = this.tambourineModel;
+    const radius = this.radius;
+    const hoopHeight = 0.062;
     const hoopThickness = 0.009;
+    const jingleSlots = 8;
+    const step = Math.PI * 2 / (jingleSlots + 1);
+    const angles = Array.from({ length: jingleSlots }, (_, i) => Math.PI / 2 + (i + 1) * step);
 
-    // A. Main steam-bent wood hoop
-    const hoopGeom = new THREE.CylinderGeometry(
-      radius,
-      radius,
-      hoopHeight,
-      48,
-      1,
-      true
-    );
-    const outerHoop = new THREE.Mesh(hoopGeom, this.woodMaterial);
-    outerHoop.castShadow = true;
-    outerHoop.receiveShadow = true;
-    root.add(outerHoop);
-
-    // Inner rim
-    const innerHoopGeom = new THREE.CylinderGeometry(
-      radius - hoopThickness,
-      radius - hoopThickness,
-      hoopHeight * 0.98,
-      48,
-      1,
-      true
-    );
-    const innerHoop = new THREE.Mesh(innerHoopGeom, this.woodMaterial);
-    root.add(innerHoop);
+    // The rim has a real opening for each pair of discs. Join the rigid
+    // segments in one mesh, leaving the discs free to move on their pins.
+    const slotHeight = 0.036;
+    const halfSlot = 0.20;
+    const arc = (start, end, height, y) => {
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, radius, start, end, false);
+      shape.absarc(0, 0, radius - hoopThickness, end, start, true);
+      shape.closePath();
+      return new THREE.ExtrudeGeometry(shape, {
+        depth: height, bevelEnabled: false, curveSegments: Math.ceil((end - start) * 5)
+      }).rotateX(-Math.PI / 2).translate(0, y, 0);
+    };
+    const rail = (hoopHeight - slotHeight) / 2;
+    const frame = [
+      arc(0, Math.PI * 2, rail, -hoopHeight / 2),
+      arc(0, Math.PI * 2, rail, slotHeight / 2)
+    ];
+    for (const [i, angle] of angles.entries()) {
+      const next = angles[i + 1] ?? angles[0] + Math.PI * 2;
+      frame.push(arc(angle + halfSlot, next - halfSlot, slotHeight, -slotHeight / 2));
+    }
+    const hoop = new THREE.Mesh(mergeGeometries(frame), this.woodMaterial);
+    hoop.castShadow = hoop.receiveShadow = true;
+    root.add(hoop);
 
     // B. Natural calfskin head over top
     const headGeom = new THREE.CircleGeometry(radius - 0.002, 36);
@@ -119,25 +128,26 @@ export class Tambourine3D {
     root.add(rim);
 
     // C. 8 Jingles Slots around perimeter (leaving grip area at bottom/rear)
-    const jingleSlots = 8;
-    const slotAngleSpan = Math.PI * 1.55;
-    const startAngle = Math.PI * 0.22;
+    const pinGeom = new THREE.CylinderGeometry(0.0018, 0.0018, slotHeight, 8);
+    const zilGeom = new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0035), new THREE.Vector2(0.009, 0.0035),
+      new THREE.Vector2(0.015, 0), new THREE.Vector2(0.025, -0.001),
+      new THREE.Vector2(0.026, 0)
+    ], 24);
 
-    for (let i = 0; i < jingleSlots; i++) {
-      const angle = startAngle + (i * slotAngleSpan) / (jingleSlots - 1);
+    for (const angle of angles) {
       const slotGroup = new THREE.Group();
       slotGroup.rotation.y = angle;
 
       // Vertical steel pin
-      const pinGeom = new THREE.CylinderGeometry(0.0018, 0.0018, hoopHeight * 0.72, 8);
       const pin = new THREE.Mesh(pinGeom, this.steelMaterial);
       pin.position.set(radius - hoopThickness / 2, 0, 0);
       slotGroup.add(pin);
 
       // Pair of jingles (top and bottom zil)
-      [-0.009, 0.009].forEach(yOff => {
-        const zilGeom = new THREE.CylinderGeometry(0.021, 0.017, 0.0016, 16);
+      [-0.005, 0.005].forEach(yOff => {
         const zil = new THREE.Mesh(zilGeom, this.jingleMaterial);
+        zil.scale.y = Math.sign(yOff);
         zil.position.set(radius - hoopThickness / 2, yOff, 0);
         zil.castShadow = true;
         slotGroup.add(zil);
@@ -154,8 +164,61 @@ export class Tambourine3D {
     grip.rotation.z = Math.PI / 2;
     grip.position.set(0, -0.005, -gripRadius);
     root.add(grip);
+  }
 
-    this.group.add(root);
+  // MIDI 83: open leather-covered bow with a turned handle and slotted bells.
+  _buildJingleBells() {
+    const root = this.tambourineModel;
+    const radius = this.radius;
+    const end = radius / Math.SQRT2;
+    const brass = new THREE.MeshStandardMaterial({ color: 0xffc958, roughness: 0.24, metalness: 0.68 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x9c251b, roughness: 0.56 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0xaa592d, roughness: 0.38 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x231006, roughness: 0.8 });
+    const bow = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.012, 10, 48, Math.PI * 1.5)
+        .rotateZ(-Math.PI / 4).rotateX(-Math.PI / 2),
+      leather
+    );
+    const grip = [
+      [0.016, -end], [0.017, -0.075], [0.014, -0.065], [0.016, -0.045], [0.018, 0],
+      [0.016, 0.045], [0.014, 0.065], [0.017, 0.075], [0.016, end]
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const handle = new THREE.Mesh(new THREE.LatheGeometry(grip, 20), wood);
+    handle.rotation.z = Math.PI / 2;
+    handle.position.z = end;
+    bow.castShadow = handle.castShadow = true;
+    root.add(bow, handle);
+
+    const mounts = [-end, end].map(x => new THREE.CylinderGeometry(0.019, 0.019, 0.016, 20)
+      .rotateZ(Math.PI / 2).translate(x, 0, end));
+    const shells = [];
+    const slots = [];
+    const r = 0.027;
+    for (let i = 0; i < 9; i++) {
+      const angle = (i - 1) * Math.PI / 6;
+      const place = geometry => geometry.translate(radius, 0, 0).rotateY(angle);
+      mounts.push(place(new THREE.CylinderGeometry(0.005, 0.006, 0.017, 10).translate(0, 0.012, 0)));
+      shells.push(
+        place(new THREE.SphereGeometry(r, 24, 16)),
+        place(new THREE.TorusGeometry(r, 0.0015, 6, 24).rotateX(Math.PI / 2))
+      );
+      // Follow the curved face with a dark slit terminating in round vents.
+      slots.push(place(new THREE.TorusGeometry(r, 0.0013, 6, 16, 1.8).rotateZ(Math.PI / 2 - 0.9)));
+      for (const side of [-1, 1]) {
+        slots.push(place(new THREE.CircleGeometry(0.004, 12)
+          .rotateX(-Math.PI / 2).translate(0, r + 0.0002, 0).rotateZ(side * 0.9)));
+      }
+    }
+
+    // Batch the row so the bells stay visible even at the stage's lowest detail.
+    const row = new THREE.Group();
+    const bells = new THREE.Mesh(mergeGeometries(shells), brass);
+    bells.castShadow = true;
+    row.add(bells, new THREE.Mesh(mergeGeometries(slots), dark));
+    row.position.y = 0.038;
+    root.add(new THREE.Mesh(mergeGeometries(mounts), brass), row);
+    this.jingles.push({ mesh: row, baseY: row.position.y, rotationScale: 0.08 });
   }
 
   _buildParticles() {
@@ -234,7 +297,7 @@ export class Tambourine3D {
       gsap.killTweensOf(j.mesh.rotation);
 
       const offset = (Math.random() - 0.5) * 0.005 * vel;
-      const rot = (Math.random() - 0.5) * 0.45 * vel;
+      const rot = (Math.random() - 0.5) * 0.45 * vel * (j.rotationScale ?? 1);
 
       gsap.to(j.mesh.position, {
         y: j.baseY + offset,
@@ -258,6 +321,7 @@ export class Tambourine3D {
   }
 
   updateDetail(camera, height, focused) {
+    if (!this.head) return;
     // Three renders the entire opaque scene a second time for transmission.
     // For a small, zero-thickness drumhead, composite the transmitted light
     // directly over the stage. Keep full optical transmission in close-ups.
@@ -279,7 +343,7 @@ export class Tambourine3D {
   _triggerSparkles(vel) {
     this.sparkleParticles.forEach((p, idx) => {
       const angle = (idx / this.sparkleParticles.length) * Math.PI * 2 + Math.random() * 0.3;
-      const r = 0.14 + Math.random() * 0.04;
+      const r = this.radius + Math.random() * 0.04;
       p.mesh.position.set(
         Math.cos(angle) * r,
         (Math.random() - 0.5) * 0.03,

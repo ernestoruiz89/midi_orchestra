@@ -26,6 +26,45 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // Modulation, volume, pan, expression, pedals and effects sends are absolute
 // values. Bank selection, RPN/NRPN and relative commands must stay in order.
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
+const PIANO_LAYOUTS = new Set(['auto', 'single', 'tracks']);
+
+function instanceName(instrument, index) {
+  return index === 0 ? instrument : `${instrument}_${index + 1}`;
+}
+
+// These notes have their own handheld models. Their sound still belongs
+// to the original kit. GeneralUser uses different samples in the SFX kits.
+function handPercussionModel(kit, pitch) {
+  if (kit === 56 || kit === 119) return null;
+  if (pitch === 54) return 'tambourine';
+  if (pitch === 83 && kit !== 127) return 'jingleBells';
+  return null;
+}
+
+// A score can put each hand or voice on its own track and MIDI channel.
+// Keep the original fader numbering even when those tracks share the keys.
+function assignTrackInstances(tracks, pianoLayout) {
+  const counts = new Map();
+  const pianoPrograms = new Map();
+  const byIndex = new Map();
+  for (const track of tracks) {
+    const { instrument, programNumber } = track;
+    const mixerIndex = counts.get(instrument) ?? 0;
+    if (instrument !== 'drums') counts.set(instrument, mixerIndex + 1);
+    track.mixerId = instanceName(instrument, mixerIndex);
+
+    let index = instrument === 'tambourine' ? 0 : mixerIndex;
+    if (instrument === 'piano' && pianoLayout !== 'tracks') {
+      const key = pianoLayout === 'single' ? 0 : programNumber;
+      if (!pianoPrograms.has(key)) pianoPrograms.set(key, pianoPrograms.size);
+      index = pianoPrograms.get(key);
+    }
+    track.instanceIndex = index;
+    track.instanceId = instanceName(instrument, index);
+    byIndex.set(track.index, track);
+  }
+  return byIndex;
+}
 
 export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
@@ -129,6 +168,7 @@ export class MidiPlayer {
     this.playbackRate = 1.0;
     this.isLooping = false;
     this.alwaysShowInstruments = false;
+    this.pianoLayout = 'auto';
 
     // Animation frame / timing
     this.lastFrameTime = 0;
@@ -190,6 +230,7 @@ export class MidiPlayer {
       congas: 0,
       timbales: 0,
       tambourine: 0,
+      jingleBells: 0,
       maracas: 0,
       whistle: 0,
       guiro: 0,
@@ -258,8 +299,6 @@ export class MidiPlayer {
 
     let totalNoteCount = 0;
 
-    const instCounts = {};
-
     midi.tracks.forEach((track, index) => {
       let channel = track.channel !== undefined ? track.channel : 0;
       const override = this.trackInstrumentOverrides?.[index];
@@ -295,27 +334,11 @@ export class MidiPlayer {
       if (track.notes.length === 0) return;
 
       const detectedInstrument = override || this._classifyTrackInstrument(track, index);
-      let instanceIndex = 0;
-      let instanceId = detectedInstrument;
-
-      if (detectedInstrument !== 'drums') {
-        const count = instCounts[detectedInstrument] || 0;
-        instCounts[detectedInstrument] = count + 1;
-        instanceIndex = count;
-        instanceId = count === 0 ? detectedInstrument : `${detectedInstrument}_${count + 1}`;
-      } else {
-        // Drums NEVER duplicate; all drum tracks regardless of channel feed into the single master kit
-        instanceIndex = 0;
-        instanceId = 'drums';
-      }
-
       const trackInfo = {
         index: index,
         name: track.name || `Pista ${index + 1}`,
         channel,
         instrument: detectedInstrument,
-        instanceIndex: instanceIndex,
-        instanceId: instanceId,
         noteCount: track.notes.length,
         programNumber: override ? (DEFAULT_GM_PROGRAMS[override] ?? 0) : Number.isInteger(track.programNumber)
           ? track.programNumber
@@ -332,12 +355,7 @@ export class MidiPlayer {
           midi: note.midi,
           name: note.name,
           velocity: note.velocity,
-          trackIndex: index,
-          instrument: detectedInstrument,
-          instanceId: instanceId,
-          instanceIndex: instanceIndex,
-          programNumber: trackInfo.programNumber,
-          channel: trackInfo.channel !== undefined ? trackInfo.channel : (detectedInstrument === 'drums' ? 9 : 0)
+          trackIndex: index
         };
 
         // Percussion needs a readable physical preparation. This event is
@@ -381,7 +399,7 @@ export class MidiPlayer {
       this.duration = this.events[this.events.length - 1].time;
     }
 
-    this._rebuildInstrumentVisibilityWindows();
+    this._rebuildTrackRouting();
 
     // Pre-load accurate General MIDI soundfonts for this song
     if (this.soundEngine && typeof this.soundEngine.prepareTrackInstruments === 'function') {
@@ -648,15 +666,27 @@ export class MidiPlayer {
   }
 
   /**
-   * Builds merged activity windows for every instrument instance. Sustained
+   * Route each event and merge activity windows for each 3D model. Sustained
    * notes remain visible until their Note Off, while short rests of up to the
    * MIDIs2Jam2 seven-second threshold do not make the model flicker.
    */
-  _rebuildInstrumentVisibilityWindows() {
+  _rebuildTrackRouting() {
+    const byIndex = assignTrackInstances(this.trackInfos, this.pianoLayout);
     const notesByInstance = new Map();
     this._controllerEvents = [];
 
     this.events.forEach(event => {
+      const track = byIndex.get(event.trackIndex);
+      // Controller-only tracks keep their source channel.
+      if (track) {
+        event.instrument = track.instrument;
+        const handheld = track.instrument === 'drums' && handPercussionModel(track.programNumber, event.midi);
+        event.instanceId = handheld || track.instanceId;
+        event.instanceIndex = track.instanceIndex;
+        event.mixerId = track.mixerId;
+        event.programNumber = track.programNumber;
+        event.channel = track.channel;
+      }
       if (event.type === 'cc' || event.type === 'pitchBend') this._controllerEvents.push(event);
       if (event.type !== 'on') return;
       const instanceId = event.instanceId || event.instrument;
@@ -669,13 +699,6 @@ export class MidiPlayer {
       if (event.instrument === 'drums' && event.midi === 69) {
         if (!notesByInstance.has('cabasa')) notesByInstance.set('cabasa', []);
         notesByInstance.get('cabasa').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && event.midi === 54) {
-        if (!notesByInstance.has('tambourine')) notesByInstance.set('tambourine', []);
-        notesByInstance.get('tambourine').push({
           start: event.time,
           end: event.time + Math.max(0, event.duration || 0.1)
         });
@@ -739,8 +762,8 @@ export class MidiPlayer {
     });
 
     // Track assignments and extra percussion only change when rebuilding a song.
-    const active = new Set(this.trackInfos.map(track => track.instanceId).filter(Boolean));
-    for (const id of ['cabasa', 'congas', 'timbales', 'cowbell', 'tambourine',
+    const active = new Set(this.trackInfos.map(track => track.instanceId).filter(id => notesByInstance.has(id)));
+    for (const id of ['cabasa', 'congas', 'timbales', 'cowbell', 'tambourine', 'jingleBells',
       'maracas', 'whistle', 'guiro', 'triangle', 'clap']) {
       if (notesByInstance.has(id)) active.add(id);
     }
@@ -802,6 +825,32 @@ export class MidiPlayer {
     }
   }
 
+  setPianoLayout(layout) {
+    if (!PIANO_LAYOUTS.has(layout) || layout === this.pianoLayout) return;
+    // Transfer held keys to their new models without replaying any audio.
+    const time = this.visualProcessedTime;
+    const held = this.isPlaying ? this.events.filter(event =>
+      event.type === 'on' && event.instrument === 'piano' &&
+      event.time <= time && event.time + event.duration > time
+    ) : [];
+    for (const note of held) {
+      this.onNoteOff?.('piano', note.midi, note.name, true, note.instanceId, note.instanceIndex);
+    }
+    this.pianoLayout = layout;
+    this._rebuildTrackRouting();
+    this._notifyTrackUpdate();
+    for (const note of held) {
+      this.onNoteOn?.('piano', note.midi, note.name, note.velocity, note.duration,
+        note.instanceId, note.instanceIndex, note.time, note.trackIndex);
+    }
+  }
+
+  _notifyTrackUpdate() {
+    this.onActiveInstrumentsChanged?.(this.getActiveInstruments());
+    this.onTrackUpdate?.(this.trackInfos);
+    this.saveSongPreset();
+  }
+
   setTrackInstrument(trackIndex, newInstrument) {
     if (!VALID_3D_INSTRUMENTS.has(newInstrument)) return;
     const trackInfo = this.trackInfos.find(t => t.index === trackIndex);
@@ -815,36 +864,7 @@ export class MidiPlayer {
         trackInfo.channel = newInstrument === 'drums' ? 9 : (trackInfo.channel === 9 ? 0 : trackInfo.channel);
       }
 
-      // Re-calculate instance numbering for all tracks
-      const counts = {};
-      this.trackInfos.forEach(t => {
-        const inst = t.instrument;
-        if (inst === 'drums') {
-          // Drums NEVER duplicate; all drum tracks feed into single master kit
-          t.instanceIndex = 0;
-          t.instanceId = 'drums';
-        } else {
-          const count = counts[inst] || 0;
-          counts[inst] = count + 1;
-          t.instanceIndex = count;
-          t.instanceId = count === 0 ? inst : `${inst}_${count + 1}`;
-        }
-      });
-
-      // Update all events with recalculated instanceId, programNumber, channel
-      const byIndex = new Map(this.trackInfos.map(track => [track.index, track]));
-      this.events.forEach(ev => {
-        const t = byIndex.get(ev.trackIndex);
-        if (t) {
-          ev.instrument = t.instrument;
-          ev.instanceIndex = t.instanceIndex;
-          ev.instanceId = t.instanceId;
-          ev.programNumber = t.programNumber;
-          ev.channel = t.channel;
-        }
-      });
-
-      this._rebuildInstrumentVisibilityWindows();
+      this._rebuildTrackRouting();
 
       // Refill pending notes with the new instrument. Only a channel move
       // needs a stop, because its old notes would never receive Note Off.
@@ -859,13 +879,9 @@ export class MidiPlayer {
       }
       if (this.isPlaying && this._audioClock) this._pumpAudio();
 
-      if (this.onTrackUpdate) {
-        this.onTrackUpdate(this.trackInfos);
-      }
-      if (this.onActiveInstrumentsChanged) {
-        this.onActiveInstrumentsChanged(this.getActiveInstruments());
-      }
-      this.saveSongPreset();
+      // A pending note-off can now target a different model.
+      if (this.isPlaying) this._releaseAllVisuals();
+      this._notifyTrackUpdate();
       if (moved) this.play();
     }
   }
@@ -873,6 +889,7 @@ export class MidiPlayer {
   loadSongPreset(fileName) {
     this.presetFileName = fileName;
     const preset = readSongPreset(fileName);
+    this.pianoLayout = PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto';
     this.trackInstrumentOverrides = Object.fromEntries(
       Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
         /^\d+$/.test(index) && VALID_3D_INSTRUMENTS.has(instrument))
@@ -882,6 +899,7 @@ export class MidiPlayer {
 
   saveSongPreset() {
     const saved = writeSongPreset(this.presetFileName, {
+      pianoLayout: this.pianoLayout,
       instruments: this.trackInstrumentOverrides || {},
       mixer: {
         volumes: this.soundEngine.volumes,
@@ -901,6 +919,7 @@ export class MidiPlayer {
     this.soundEngine.stopAll();
     const removed = deleteSongPreset(this.presetFileName);
     this.trackInstrumentOverrides = {};
+    this.pianoLayout = 'auto';
     this.soundEngine.applyMixerSettings();
     this._processTracks(this.midiData);
     this.seek(time);
@@ -1155,6 +1174,8 @@ export class MidiPlayer {
     for (let i = first; i < this.events.length; i++) {
       const ev = this.events[i];
       if (ev.time > endTime) break;
+      // A hand percussion hit must not also lift or strike a snare stick.
+      const visualInstrument = ev.instrument === 'drums' ? (ev.instanceId || 'drums') : ev.instrument;
       const when = scheduled
         ? this.playbackAnchorTime + (ev.time - this.playbackAnchorSongTime) / this.playbackRate
         : undefined;
@@ -1162,12 +1183,13 @@ export class MidiPlayer {
       if (ev.type === 'cc') {
         if (audio) this.soundEngine.applyMidiControlChange(ev.channel, ev.controller, ev.value, when);
         if (visual && this.onControlChange) {
-          this.onControlChange(ev.channel, ev.controller, ev.value, ev.instrument);
+          this.onControlChange(ev.channel, ev.controller, ev.value, ev.instanceId);
         }
       } else if (ev.type === 'pitchBend') {
         if (audio) this.soundEngine.applyMidiPitchBend(ev.channel, ev.value, when);
       } else if (ev.type === 'prepare') {
         // A preparatory drumstick motion is deliberately visual-only.
+        if (visualInstrument !== ev.instrument) continue;
         if (visual && this.onNotePrepare) {
           this.onNotePrepare(
             ev.instrument,
@@ -1196,11 +1218,8 @@ export class MidiPlayer {
         }
       } else if (ev.type === 'on') {
         // Register real-time activity for MIDIJam Director and HUD VU meters
-        if (visual && this.instrumentActivity[ev.instrument] !== undefined) {
-          this.instrumentActivity[ev.instrument] = Math.max(
-            this.instrumentActivity[ev.instrument],
-            ev.velocity
-          );
+        if (visual && this.instrumentActivity[visualInstrument] !== undefined) {
+          this.instrumentActivity[visualInstrument] = Math.max(this.instrumentActivity[visualInstrument], ev.velocity);
         }
 
         // Trigger Audio with exact General MIDI Program and Channel routing
@@ -1213,7 +1232,7 @@ export class MidiPlayer {
             when,
             ev.programNumber,
             ev.channel,
-            ev.instanceId
+            ev.mixerId ?? ev.instanceId
           );
         }
         // Trigger 3D Visuals
@@ -1222,7 +1241,7 @@ export class MidiPlayer {
             ? 'reverseCymbal'
             : ev.midi;
           this.onNoteOn(
-            ev.instrument,
+            visualInstrument,
             visualPitch,
             ev.name,
             ev.velocity,
@@ -1249,12 +1268,6 @@ export class MidiPlayer {
               this.instrumentActivity['timbales'] = Math.max(this.instrumentActivity['timbales'], ev.velocity);
             }
             this.onNoteOn('timbales', ev.midi, ev.name || 'Timbales', ev.velocity, ev.duration, 'timbales', 0, ev.time, ev.trackIndex);
-          }
-          if (ev.instrument === 'drums' && ev.midi === 54) {
-            if (this.instrumentActivity['tambourine'] !== undefined) {
-              this.instrumentActivity['tambourine'] = Math.max(this.instrumentActivity['tambourine'], ev.velocity);
-            }
-            this.onNoteOn('tambourine', 54, 'Tambourine', ev.velocity, ev.duration, 'tambourine', 0, ev.time, ev.trackIndex);
           }
           if (ev.instrument === 'drums' && ev.midi === 70) {
             if (this.instrumentActivity['maracas'] !== undefined) {
@@ -1297,7 +1310,7 @@ export class MidiPlayer {
             when,
             ev.programNumber,
             ev.channel,
-            ev.instanceId
+            ev.mixerId ?? ev.instanceId
           );
         }
         // Release 3D Visuals
@@ -1305,7 +1318,7 @@ export class MidiPlayer {
           const visualPitchOff = (ev.instrument === 'drums' && (ev.programNumber === 119 || ev.midi === 119))
             ? 'reverseCymbal'
             : ev.midi;
-          this.onNoteOff(ev.instrument, visualPitchOff, ev.name, false, ev.instanceId, ev.instanceIndex);
+          this.onNoteOff(visualInstrument, visualPitchOff, ev.name, false, ev.instanceId, ev.instanceIndex);
           if (ev.instrument === 'drums' && ev.midi === 69) {
             this.onNoteOff('cabasa', 69, 'Cabasa', false, 'cabasa', 0);
           }
@@ -1314,9 +1327,6 @@ export class MidiPlayer {
           }
           if (ev.instrument === 'drums' && (ev.midi >= 65 && ev.midi <= 68)) {
             this.onNoteOff('timbales', ev.midi, ev.name || 'Timbales', false, 'timbales', 0);
-          }
-          if (ev.instrument === 'drums' && ev.midi === 54) {
-            this.onNoteOff('tambourine', 54, 'Tambourine', false, 'tambourine', 0);
           }
           if (ev.instrument === 'drums' && ev.midi === 70) {
             this.onNoteOff('maracas', 70, 'Maracas', false, 'maracas', 0);

@@ -1561,6 +1561,19 @@ body:has(#karaoke-bar:not(.hidden)) .project-links {
 }
 
 /* Tracks Table */
+.piano-layout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+  font-size: 0.85rem;
+}
+
+.piano-layout select {
+  max-width: 100%;
+}
+
 .table-container {
   overflow-x: auto;
 }

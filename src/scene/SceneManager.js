@@ -139,13 +139,23 @@ export class SceneManager {
   }
 
   updatePianoMidiPrograms(trackInfos = []) {
+    const displays = new Map();
     for (const track of trackInfos) {
-      if (!String(track.instanceId || '').startsWith('piano')) continue;
+      if (track.instrument !== 'piano') continue;
       const piano = this.allInstruments[track.instanceId];
       if (!piano?.setMidiProgramName) continue;
-      const soundfontName = GM_PROGRAM_MAP[track.programNumber]?.sf || 'Acoustic Grand Piano';
+      const display = displays.get(piano);
+      if (!display) {
+        displays.set(piano, { programNumber: track.programNumber, channel: track.channel });
+      } else {
+        if (track.channel !== display.channel) display.channel = null;
+        if (track.programNumber !== display.programNumber) display.programNumber = null;
+      }
+    }
+    for (const [piano, { programNumber, channel }] of displays) {
+      const soundfontName = programNumber === null ? 'Layered Piano' : GM_PROGRAM_MAP[programNumber]?.sf || 'Acoustic Grand Piano';
       const name = soundfontName.split(/_+/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
-      piano.setMidiProgramName(name, track.programNumber, track.channel);
+      piano.setMidiProgramName(name, programNumber, channel);
     }
   }
 
@@ -206,6 +216,7 @@ export class SceneManager {
       clarinet: { width: 1.4, depth: 1.1, priority: 57 },
       cabasa: { width: 1.2, depth: 1.0, priority: 50 },
       tambourine: { width: 1.1, depth: 1.0, priority: 50 },
+      jingleBells: { width: 1.1, depth: 1.0, priority: 50 },
       maracas: { width: 1.1, depth: 1.0, priority: 50 },
       guiro: { width: 1.1, depth: 1.0, priority: 50 },
       whistle: { width: 1.0, depth: 0.9, priority: 48 },
@@ -495,13 +506,13 @@ export class SceneManager {
     const remaining = units.filter(unit => unit !== drumUnit);
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
-    const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
+    const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
     const timbalesUnits = remaining.filter(unit => unit.family === 'timbales');
     const congasUnits = remaining.filter(unit => unit.family === 'congas');
     const timpaniUnits = remaining.filter(unit => unit.family === 'timpani');
     const tubularBellsUnits = remaining.filter(unit => unit.family === 'tubularBells');
     const cabasaUnits = remaining.filter(unit => unit.family === 'cabasa');
-    const tambourineUnits = remaining.filter(unit => unit.family === 'tambourine');
+    const tambourineUnits = remaining.filter(unit => unit.family === 'tambourine' || unit.family === 'jingleBells');
     const triangleUnits = remaining.filter(unit => unit.family === 'triangle');
     const maracasUnits = remaining.filter(unit => unit.family === 'maracas');
     const guiroUnits = remaining.filter(unit => unit.family === 'guiro');
@@ -509,6 +520,13 @@ export class SceneManager {
     const clapUnits = remaining.filter(unit => unit.family === 'clap');
 
     const placePercussion = (hasDrums = true) => {
+      // Present the hoops above the small percussion, clear of the cymbals.
+      // If both play, place one on each side of the riser.
+      tambourineUnits.forEach((unit, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        placements.set(unit.id, { x: units.length === 1 ? 0 : side * 1.75, z: 0.74, y: 1.78 });
+      });
+
       if (hasDrums) {
         // 1. Timbales: Left wing behind drums on the riser platform
         timbalesUnits.forEach((unit, idx) => {
@@ -534,14 +552,6 @@ export class SceneManager {
             x: -1.35 - idx * 0.28,
             z: 0.65 + idx * 0.15,
             y: 1.05
-          });
-        });
-
-        tambourineUnits.forEach((unit, idx) => {
-          placements.set(unit.id, {
-            x: -1.65 - idx * 0.28,
-            z: 0.15 + idx * 0.15,
-            y: 1.15
           });
         });
 
@@ -635,13 +645,6 @@ export class SceneManager {
             x: -1.45 - idx * 0.25,
             z: 0.15 + idx * 0.15,
             y: 1.05
-          });
-        });
-        tambourineUnits.forEach((unit, idx) => {
-          placements.set(unit.id, {
-            x: -1.75 - idx * 0.25,
-            z: -0.35 + idx * 0.15,
-            y: 1.15
           });
         });
         triangleUnits.forEach((unit, idx) => {
@@ -940,7 +943,7 @@ export class SceneManager {
 
     // 1. Pass 1: Compute candidate target positions and identify which instruments sit on the drum riser platform.
     // Constrain instruments on the tarima strictly within its original fixed bounds ("que no salgan").
-    const riserPercussion = ['drums', 'timbales', 'congas', 'cabasa', 'tambourine', 'maracas', 'guiro', 'whistle', 'triangle', 'clap'];
+    const riserPercussion = ['drums', 'timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'clap'];
     const riserMargin = 0.12; // Safety margin from the deck edges so feet/stands sit solidly inside
     const riserMinX = -2.40;
     const riserMaxX = 2.40;
@@ -1260,6 +1263,7 @@ export class SceneManager {
       synth: 'piano',
       cabasa: 'drum',
       tambourine: 'drum',
+      jingleBells: 'drum',
       maracas: 'drum',
       guiro: 'drum',
       whistle: 'drum',

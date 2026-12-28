@@ -288,7 +288,7 @@ export class Piano3D {
     for (let y = 0; y < 128; y += 4) ctx.fillRect(0, y, 512, 2);
     ctx.fillStyle = '#4da6ff';
     ctx.font = 'bold 16px "Courier New", monospace';
-    const midiChannel = Number.isInteger(channel) ? String(channel + 1).padStart(2, '0') : '01';
+    const midiChannel = Number.isInteger(channel) ? String(channel + 1).padStart(2, '0') : 'MULTI';
     ctx.fillText(`MIDI CH: ${midiChannel}   PROGRAM: ${Number.isInteger(programNumber) ? String(programNumber + 1).padStart(3, '0') : '---'}`, 16, 24);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 30px "Segoe UI", sans-serif';

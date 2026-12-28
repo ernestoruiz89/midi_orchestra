@@ -101,6 +101,7 @@ export const instrumentFactories = {
     const instrument = new Tambourine3D(scene);
     return instrument;
   },
+  jingleBells: (scene) => new Tambourine3D(scene, { jingleBells: true }),
   maracas: (scene) => {
     const instrument = new Maracas3D(scene);
     return instrument;

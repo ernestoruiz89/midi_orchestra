@@ -77,6 +77,8 @@ export class CameraController {
       cabasa_closeup: { pos: new THREE.Vector3(-1.35, 1.15, 1.15), target: new THREE.Vector3(-1.35, 1.05, 0.65) },
       tambourine: { pos: new THREE.Vector3(-2.15, 1.35, 0.75), target: new THREE.Vector3(-1.65, 1.15, 0.15) },
       tambourine_closeup: { pos: new THREE.Vector3(-2.00, 1.25, 0.50), target: new THREE.Vector3(-1.65, 1.15, 0.15) },
+      jingleBells: { pos: new THREE.Vector3(-1.91, 1.72, 1.67), target: new THREE.Vector3(-1.75, 1.56, 0.82) },
+      jingleBells_closeup: { pos: new THREE.Vector3(-1.86, 1.64, 1.34), target: new THREE.Vector3(-1.75, 1.58, 0.82) },
       triangle: { pos: new THREE.Vector3(-1.28, 1.45, 1.85), target: new THREE.Vector3(-1.28, 1.28, 1.05) },
       triangle_closeup: { pos: new THREE.Vector3(-1.28, 1.36, 1.50), target: new THREE.Vector3(-1.28, 1.28, 1.05) },
       maracas: { pos: new THREE.Vector3(1.35, 1.25, 1.55), target: new THREE.Vector3(1.35, 1.05, 0.65) },
@@ -574,8 +576,15 @@ export class CameraController {
       return;
     }
 
-    if (name.startsWith('cabasa') || name.startsWith('tambourine') || name.startsWith('maracas') || name.startsWith('guiro') || name.startsWith('clap')) {
-      const isLeft = instrumentGroup ? instrumentGroup.position.x < 0 : name === 'cabasa' || name === 'tambourine';
+    if (name === 'tambourine') {
+      // Look across the rim so the pairs of moving metal discs remain visible.
+      this.presets[name] = { pos: localToWorld(-0.34, -0.095, 0.64), target: basePos.clone() };
+      this.presets.tambourine_closeup = { pos: localToWorld(0.28, -0.045, 0.48), target: basePos.clone() };
+      return;
+    }
+
+    if (name.startsWith('cabasa') || name === 'jingleBells' || name.startsWith('maracas') || name.startsWith('guiro') || name.startsWith('clap')) {
+      const isLeft = basePos.x < 0;
       const xOff = isLeft ? -0.16 : 0.16;
       this.presets[name] = {
         pos: localToWorld(xOff, 0.16, 0.85),

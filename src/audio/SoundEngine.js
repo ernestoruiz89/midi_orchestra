@@ -783,7 +783,7 @@ export class SoundEngine {
       // malformed file shares it between tracks, keep the first stable route.
       if (!claimedChannels.has(channel)) {
         nextBuses[channel] = bus;
-        nextInstances[channel] = track.instanceId || bus;
+        nextInstances[channel] = track.mixerId || track.instanceId || bus;
         claimedChannels.add(channel);
       }
     });

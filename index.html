@@ -189,6 +189,7 @@
     <button class="cam-btn" data-preset="tubularBells" title="Tubular Bells Close-up" data-i18n="camera.tubularBells" data-i18n-title="camera.tubularBellsTitle">🔔 Tubular Bells</button>
     <button class="cam-btn" data-preset="cabasa" title="Cabasa Close-up" data-i18n="camera.cabasa" data-i18n-title="camera.cabasaTitle">🪇 Cabasa</button>
     <button class="cam-btn" data-preset="tambourine" title="Tambourine Close-up" data-i18n="camera.tambourine" data-i18n-title="camera.tambourineTitle">🪘 Tambourine</button>
+    <button class="cam-btn" data-preset="jingleBells" title="Jingle Bells Close-up" data-i18n="camera.jingleBells" data-i18n-title="camera.jingleBellsTitle">🔔 Jingle Bells</button>
     <button class="cam-btn" data-preset="maracas" title="Maracas Close-up" data-i18n="camera.maracas" data-i18n-title="camera.maracasTitle">🪇 Maracas</button>
     <button class="cam-btn" data-preset="guiro" title="Guiro Close-up" data-i18n="camera.guiro" data-i18n-title="camera.guiroTitle">🪵 Guiro</button>
     <button class="cam-btn" data-preset="whistle" title="Samba Whistle Close-up" data-i18n="camera.whistle" data-i18n-title="camera.whistleTitle">📯 Whistle</button>
@@ -1144,7 +1145,15 @@
         <button class="modal-close" id="btn-close-tracks">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-subtitle" data-i18n="tracksModal.subtitle">Reassign each track to any 3D band instrument if you wish:</p>
+        <p class="modal-subtitle" data-i18n="tracksModal.subtitle">Choose a 3D instrument for each track.</p>
+        <label class="piano-layout hidden">
+          <span data-i18n="tracksModal.pianoLayout">Pianos on stage</span>
+          <select id="piano-layout" class="inst-select">
+            <option value="auto" data-i18n="tracksModal.pianoAuto">Automatic (one per MIDI sound)</option>
+            <option value="single" data-i18n="tracksModal.pianoSingle">One piano for all piano tracks</option>
+            <option value="tracks" data-i18n="tracksModal.pianoTracks">One piano per track</option>
+          </select>
+        </label>
         <div class="table-container">
           <table class="tracks-table">
             <thead>

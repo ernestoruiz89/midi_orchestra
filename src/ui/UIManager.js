@@ -131,6 +131,7 @@ export class UIManager {
 
       modalTracks: document.getElementById('modal-tracks'),
       btnCloseTracks: document.getElementById('btn-close-tracks'),
+      pianoLayout: document.getElementById('piano-layout'),
       tracksTableBody: document.getElementById('tracks-table-body'),
 
       modalHelp: document.getElementById('modal-help'),
@@ -977,12 +978,19 @@ export class UIManager {
     this.dom.btnCloseTracks.addEventListener('click', () => {
       this.dom.modalTracks.classList.add('hidden');
     });
+
+    this.dom.pianoLayout.addEventListener('change', event => {
+      this.midiPlayer.setPianoLayout(event.target.value);
+    });
   }
 
   _renderTracksTable() {
     const tracks = this.midiPlayer.trackInfos;
     this.dom.tracksTableBody.innerHTML = '';
     const isEs = i18n.getLocale() === 'es';
+    const pianoTracks = tracks.filter(track => track.instrument === 'piano');
+    this.dom.pianoLayout.closest('label').classList.toggle('hidden', pianoTracks.length < 2);
+    this.dom.pianoLayout.value = this.midiPlayer.pianoLayout;
 
     if (tracks.length === 0) {
       this.dom.tracksTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#888;">${isEs ? 'No hay pistas cargadas' : 'No tracks loaded'}</td></tr>`;
@@ -1053,7 +1061,6 @@ export class UIManager {
       selectElem.addEventListener('change', (e) => {
         const newInst = e.target.value;
         this.midiPlayer.setTrackInstrument(track.index, newInst);
-        this._renderTracksTable();
         const instLabel = i18n.t('instruments.' + newInst) || newInst;
         this.showToast(i18n.t('toasts.trackAssigned', track.name, instLabel.toUpperCase()));
       });
@@ -1280,9 +1287,22 @@ export class UIManager {
         this.sceneManager.updateCowbellVisibility(activeList.includes('cowbell'));
       }
     };
-    this.midiPlayer.onTrackUpdate = (tracks) => {
+    this.midiPlayer.onTrackUpdate = () => {
       this._renderTracksTable();
-      this.sceneManager.updatePianoMidiPrograms(tracks);
+
+      // Reframe the new layout, including a close-up of a tier that just merged.
+      const camera = this.sceneManager.cameraController;
+      const preset = camera.currentPreset;
+      const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
+      if (piano && !this.sceneManager.allInstruments[piano]) {
+        const target = this.sceneManager.allInstruments.piano ? 'piano' : 'overview';
+        camera.setPreset(target, 0.72);
+        if (!camera.directorMode) {
+          this.dom.camButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.preset === target));
+        }
+      } else if (piano || preset === 'overview') {
+        camera.setPreset(preset, 0.72);
+      }
     };
 
     // MIDIs2Jam2-style stage density: the dock keeps every assigned track
@@ -1343,13 +1363,13 @@ export class UIManager {
       }
     });
 
-    // 5. Update Mixer Drawer: show only channels that are actually assigned
-    // to a MIDI track, including any duplicate instrument instances.
+    // Tracks sharing a keyboard still have their original mixer controls.
     if (this.dom.drawerMixer) {
+      const mixerIds = new Set(this.midiPlayer.trackInfos.map(track => track.mixerId));
       const strips = this.dom.drawerMixer.querySelectorAll('.mixer-strip');
       strips.forEach(strip => {
         const inst = strip.dataset.inst;
-        const isAssigned = activeSet.has(inst);
+        const isAssigned = mixerIds.has(inst) || activeSet.has(inst);
         strip.style.display = isAssigned ? 'flex' : 'none';
         strip.classList.remove('channel-inactive');
       });
