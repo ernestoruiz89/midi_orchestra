@@ -11,6 +11,18 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Choir
+
+General MIDI Choir Aahs, Voice Oohs and Synth Choir (programs 52–54, counting from zero) share one eight-singer ensemble and one mixer strip. Each track keeps its channel and voice program. You can also choose **Choir** in **MIDI Track Mapping**. Select **Choir**, **Sopranos & altos** or **Tenors & basses** in the camera bar.
+
+Name vocal tracks **Soprano**, **Alto**, **Tenor** and **Bass** (or **S**, **A**, **T** and **B**) to direct each pair. The player assigns multiple unnamed choral parts by average pitch. In a single unnamed part all eight singers sing in unison, splitting into sections by pitch for chords.
+
+Notes control the singers’ jaw movement, lip rounding and breathing. Timed karaoke syllables refine the mouth shapes using written vowels and a brief lip closure for initial B, M and P. This is an approximation. Audio comes from the MIDI voices, with no text-to-speech.
+
+The player loads [the facial models](public/models/choir/singers.glb) only when the choir is assigned. The eight heads, expression targets and materials are adapted from [MakeHuman core data](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) and [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) under [CC0](https://www.makehumancommunity.org/about/license.html). The robes, folders and risers are built in [ChoirWardrobe.js](src/scene/ChoirWardrobe.js).
+
+With Vite running, use `node scripts/verify-choir.mjs` to check assignment, facial animation, karaoke timing, independent releases, audio routing and playback controls.
+
 ## Hammond B-3
 
 General MIDI Drawbar, Percussive and Rock Organ (programs 16–18, counting from zero) share one Hammond console and mixer strip. Each track keeps its own program and channel. To assign another track, select **Hammond** in **MIDI Track Mapping**.

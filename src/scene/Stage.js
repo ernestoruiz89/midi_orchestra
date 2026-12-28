@@ -393,7 +393,7 @@ export class Stage {
       violin_spot: 'violin',
       cello_spot: 'cello',
       flute_spot: ['flute', 'clarinet'],
-      accordion_spot: 'accordion',
+      accordion_spot: ['choir', 'accordion'],
       harp_spot: 'harp',
       harmonica_spot: 'harmonica'
     };
@@ -478,7 +478,7 @@ export class Stage {
       violin_spot: ['violin'],
       cello_spot: ['cello'],
       flute_spot: ['flute', 'clarinet'],
-      accordion_spot: ['accordion'],
+      accordion_spot: ['choir', 'accordion'],
       harp_spot: ['harp'],
       harmonica_spot: ['harmonica']
     };

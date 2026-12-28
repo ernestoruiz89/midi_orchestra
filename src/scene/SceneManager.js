@@ -198,6 +198,7 @@ export class SceneManager {
   _getLayoutFootprint(family) {
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
+      choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
       drums: { width: 4.4, depth: 3.1, priority: 100 },
@@ -494,6 +495,8 @@ export class SceneManager {
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
+    const soloChoir = activeKeys.length === 1 && activeKeys[0] === 'choir';
+    const centerStage = soloKeyboard || soloChoir;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -506,7 +509,8 @@ export class SceneManager {
     const placements = new Map();
     const drumUnit = units.find(unit => unit.family === 'drums');
     const organ = units.find(unit => unit.family === 'pipeOrgan');
-    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ);
+    const choir = units.find(unit => unit.family === 'choir');
+    const remaining = units.filter(unit => unit !== drumUnit && unit !== organ && unit !== choir);
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
     const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
@@ -800,7 +804,7 @@ export class SceneManager {
       }
     );
 
-    if (soloKeyboard) {
+    if (centerStage) {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
@@ -939,9 +943,9 @@ export class SceneManager {
     }
 
     this._resolveInstrumentCollisions(units, placements);
-    if (organ && !soloKeyboard) {
-      // A tall case in the keyboard rows hides the strings behind it. Reserve
-      // a sight line to the console on the less crowded wing of the stage.
+    // Tall ensembles need an unobstructed sight line on a free wing.
+    for (const featured of [organ, choir]) {
+      if (!featured || centerStage) continue;
       let left = -2.4, right = 2.4;
       for (const unit of units) {
         const p = placements.get(unit.id);
@@ -949,9 +953,9 @@ export class SceneManager {
         left = Math.min(left, p.x - unit.width / 2);
         right = Math.max(right, p.x + unit.width / 2);
       }
-      const offset = organ.width / 2 + 0.38;
+      const offset = featured.width / 2 + 0.38;
       const x = -left <= right ? left - offset : right + offset;
-      placements.set(organ.id, { x, y: 0, z: -1.15 });
+      placements.set(featured.id, { x, y: 0, z: featured === choir ? -0.32 : -1.15 });
     }
     this._constrainPlacementsToStage(units, placements);
 
@@ -981,7 +985,7 @@ export class SceneManager {
         const home = this.instrumentHomeTransforms.get(key);
         const family = this._getInstrumentFamily(key);
         const isRiserPercussion = riserPercussion.includes(family);
-        const onRiserByCoords = !soloKeyboard && placement.z >= riserMinZ && placement.z <= 1.35 && placement.x >= -2.30 && placement.x <= 2.30;
+        const onRiserByCoords = !centerStage && placement.z >= riserMinZ && placement.z <= 1.35 && placement.x >= -2.30 && placement.x <= 2.30;
         const isRiserInstrument = isRiserPercussion || onRiserByCoords;
         const riserElevation = onRiserByCoords ? 0.20 : this.getStageFloorElevation(placement.x, placement.z);
         const baseY = placement.y !== undefined
@@ -1036,7 +1040,7 @@ export class SceneManager {
       let stackTargetPosition = null;
       if (isKeyboardStack && primaryInstrument) {
         stackTargetPosition = computedTargets.get(primaryKey)?.clone() || new THREE.Vector3(placement.x, 0, placement.z);
-        if (!riserInstruments.has(primaryKey) && !soloKeyboard) {
+        if (!riserInstruments.has(primaryKey) && !centerStage) {
           primaryInstrument.group.updateWorldMatrix(true, true);
           const box = new THREE.Box3().setFromObject(primaryInstrument.group);
           const size = box.getSize(new THREE.Vector3());
@@ -1065,7 +1069,7 @@ export class SceneManager {
 
         // For instruments on the floor, ensure they maintain clean clearance without being thrown sideways
         if (!isKeyboardStack && !riserInstruments.has(key)) {
-          if (!soloKeyboard) {
+          if (!centerStage) {
             instrument.group.updateWorldMatrix(true, true);
             const box = new THREE.Box3().setFromObject(instrument.group);
             const size = box.getSize(new THREE.Vector3());
@@ -1119,8 +1123,8 @@ export class SceneManager {
         }
 
         gsap.killTweensOf(instrument.group.position);
-        // A pipe case is fixed to the floor, never slide it through the band.
-        if (animate && unit !== organ) {
+        // The organ and choral risers are fixed to the floor.
+        if (animate && unit !== organ && unit !== choir) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1135,7 +1139,7 @@ export class SceneManager {
     });
 
     if (this.cameraController && !layoutBounds.isEmpty()) {
-      this.cameraController.updateOverviewPreset(layoutBounds, soloKeyboard && activeKeys[0] === 'hammond');
+      this.cameraController.updateOverviewPreset(layoutBounds, soloKeyboard && activeKeys[0] === 'hammond', soloChoir);
     }
     if (this.stage && typeof this.stage.updateInstrumentLayout === 'function') {
       this.stage.updateInstrumentLayout(cameraTargets);
@@ -1262,6 +1266,7 @@ export class SceneManager {
     const baseInst = instrument.split('_')[0];
     const spotMap = {
       piano: 'piano',
+      choir: 'accordion',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',
@@ -1400,7 +1405,8 @@ export class SceneManager {
     for (const key in this.allInstruments) {
       const instObj = this.allInstruments[key];
       if (instObj && instObj.group?.visible && typeof instObj.update === 'function') {
-        instObj.update(delta);
+        if (key === 'choir') instObj.update(delta, transport?.karaokeFrame);
+        else instObj.update(delta);
       }
     }
 

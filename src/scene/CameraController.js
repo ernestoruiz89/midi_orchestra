@@ -115,6 +115,7 @@ export class CameraController {
     const local = (x, y, z) => new THREE.Vector3(x, y, z);
     this._organPresets(local);
     this._hammondPresets(local);
+    this._choirPresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -202,6 +203,17 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
+    const choir = name.startsWith('choir') || (name === 'overview' && this.soloChoir);
+    if (choir) {
+      const full = name === 'choir' || name === 'overview';
+      const frustum = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const clearHeight = Math.max(0.46, 1 - 280 / this.domElement.clientHeight);
+      const distance = Math.max((full ? 4.54 : 1.33) / (frustum * this.viewportAspect),
+        (full ? 2.9 : 0.57) / (frustum * clearHeight));
+      const ray = pos.clone().sub(target);
+      if (ray.length() < distance) pos.copy(target).add(ray.setLength(distance));
+      return { pos, target };
+    }
     const hammond = name.startsWith('hammond') || (name === 'overview' && this.soloHammond);
     if (hammond || name.startsWith('pipeOrgan')) {
       const widths = { hammond_closeup: 1.44, hammond_pedals: 1.32, pipeOrgan: 4.35, pipeOrgan_pedals: 1.8 };
@@ -239,6 +251,12 @@ export class CameraController {
     return { pos, target };
   }
 
+  _choirPresets(local) {
+    this.presets.choir = { pos: local(0.24, 1.68, 4.02), target: local(0, 1.435, 0) };
+    this.presets.choir_closeup = { pos: local(0.125, 1.665, 1.54), target: local(-0.159, 1.6, 0.455) };
+    this.presets.choir_low = { pos: local(-0.048, 2.12, 0.86), target: local(0.159, 2.04, -0.29) };
+  }
+
   _hammondPresets(local) {
     this.presets.hammond = { pos: local(0.95, 1.37, 2.25), target: local(0, 0.476, 0.14) };
     this.presets.hammond_closeup = { pos: local(0.064, 1.66, 0.85), target: local(0, 0.887, 0.159) };
@@ -267,6 +285,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'choir') {
+      this._choirPresets(localToWorld);
+      return;
+    }
     if (name === 'hammond') {
       this._hammondPresets(localToWorld);
       return;
@@ -759,7 +781,8 @@ export class CameraController {
     };
   }
 
-  updateOverviewPreset(bounds, soloHammond = false) {
+  updateOverviewPreset(bounds, soloHammond = false, soloChoir = false) {
+    this.soloChoir = soloChoir;
     this.soloHammond = soloHammond;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
@@ -774,6 +797,12 @@ export class CameraController {
       pos: new THREE.Vector3(center.x, 4.7 + Math.min(1.4, size.z * 0.16), center.z + distance),
       target: new THREE.Vector3(center.x, focusY, center.z)
     };
+    if (soloChoir) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x - 0.6, 1.98, center.z + 4.6),
+        target: new THREE.Vector3(center.x, 1.435, center.z)
+      };
+    }
     if (soloHammond) {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.35, 1.63, center.z + 2.57),
@@ -1003,6 +1032,7 @@ export class CameraController {
       `${base}_neck`,
       `${base}_overhead`,
       `${base}_pedals`,
+      `${base}_low`,
       `${base}_side`
     ];
     const available = candidates.filter(k => this.presets[k] !== undefined);

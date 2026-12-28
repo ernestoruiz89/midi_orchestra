@@ -27,6 +27,8 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // values. Bank selection, RPN/NRPN and relative commands must stay in order.
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
+const SUSTAINED = new Set([...ORGANS, 'choir']);
+const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
 const HAMMOND_NAME = /\b(?:hammond|b-3|b3\s+(?:organ|upper|lower|pedals?)|tonewheel|(?:drawbar|percussive|rock)[ -]?organ)\b/i;
 const PIANO_LAYOUTS = new Set(['auto', 'single', 'tracks']);
 
@@ -52,8 +54,8 @@ function assignTrackInstances(tracks, pianoLayout) {
   for (const track of tracks) {
     const { instrument, programNumber } = track;
     const mixerIndex = counts.get(instrument) ?? 0;
-    // All divisions belong to one console and one mixer strip. Keep the original MIDI channels.
-    if (instrument !== 'drums' && !ORGANS.has(instrument)) counts.set(instrument, mixerIndex + 1);
+    // Voices share one choir and organ divisions share a console. Keep their MIDI channels.
+    if (instrument !== 'drums' && !SUSTAINED.has(instrument)) counts.set(instrument, mixerIndex + 1);
     track.mixerId = instanceName(instrument, mixerIndex);
 
     let index = instrument === 'tambourine' ? 0 : mixerIndex;
@@ -71,6 +73,7 @@ function assignTrackInstances(tracks, pianoLayout) {
 
 export const DEFAULT_GM_PROGRAMS = {
   piano: 0,
+  choir: 52,
   hammond: 16,
   pipeOrgan: 19,
   drums: 0,
@@ -125,7 +128,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 40-47: Strings & Orchestral Harp & Timpani
   40: 'violin', 41: 'violin', 42: 'cello', 43: 'doubleBass', 44: 'violin', 45: 'violin', 46: 'harp', 47: 'timpani',
   // 48-55: Ensemble
-  48: 'violin', 49: 'violin', 50: 'synth', 51: 'synth', 52: 'flute', 53: 'flute', 54: 'synth', 55: 'drums',
+  48: 'violin', 49: 'violin', 50: 'synth', 51: 'synth', 52: 'choir', 53: 'choir', 54: 'choir', 55: 'drums',
   // 56-63: Brass
   56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'trumpet', 62: 'trumpet', 63: 'trumpet',
   // 64-71: Reed
@@ -149,7 +152,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
-  'piano', 'hammond', 'pipeOrgan', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
+  'piano', 'hammond', 'pipeOrgan', 'choir', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
   'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
@@ -209,11 +212,13 @@ export class MidiPlayer {
     this.onVisibleInstrumentsChanged = null; // (currentlyVisibleInstanceIds) => {}
     this.karaokeData = { hasLyrics: false, lines: [], fullText: '', isKaraoke: false };
     this.onKaraokeLoaded = null; // (karaokeData) => {}
+    this.karaokeFrame = null;
     this.onKaraokeUpdate = null; // (frame) => {}
 
     // Real-time instrument activity (0.0 to 1.0) for MIDIJam HUD meters and Director Cam
     this.instrumentActivity = {
       piano: 0,
+      choir: 0,
       hammond: 0,
       pipeOrgan: 0,
       drums: 0,
@@ -267,6 +272,7 @@ export class MidiPlayer {
       this.bpm = midi.header.tempos.length > 0 ? Math.round(midi.header.tempos[0].bpm) : 120;
 
       // Extract and map all tracks
+      this.karaokeFrame = null;
       this._processTracks(midi);
 
       try {
@@ -305,6 +311,13 @@ export class MidiPlayer {
     this.trackInfos = [];
 
     let totalNoteCount = 0;
+    // Some choral scores omit all Program Changes. Infer ambiguous part
+    // names such as "Bass" only when a matching SATB score is present.
+    const vocalLabels = midi.tracks.filter(t => t.notes.length && t.channel !== 9 &&
+      !(t.programNumber || t.instrument?.number)).map(t => (t.name || '').trim().toLowerCase());
+    const satb = vocalLabels.some(name => /^(s|sopranos?)$/.test(name)) &&
+      vocalLabels.some(name => /^(a|altos?|contraltos?)$/.test(name)) &&
+      vocalLabels.some(name => /^(t|tenors?|tenores)$/.test(name));
 
     midi.tracks.forEach((track, index) => {
       let channel = track.channel !== undefined ? track.channel : 0;
@@ -340,7 +353,7 @@ export class MidiPlayer {
 
       if (track.notes.length === 0) return;
 
-      const detectedInstrument = override || this._classifyTrackInstrument(track, index);
+      const detectedInstrument = override || this._classifyTrackInstrument(track, index, satb);
       const program = Number.isInteger(track.programNumber) ? track.programNumber : track.instrument?.number;
       const trackInfo = {
         index: index,
@@ -348,7 +361,7 @@ export class MidiPlayer {
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
-        programNumber: override || !Number.isInteger(program) || (detectedInstrument === 'hammond' && program === 0)
+        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir'].includes(detectedInstrument) && program === 0)
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
@@ -421,7 +434,7 @@ export class MidiPlayer {
     }
   }
 
-  _classifyTrackInstrument(track, index) {
+  _classifyTrackInstrument(track, index, satb = false) {
     // 1. Dedicated GM Percussion / Drum Kit: Channel 10 (zero-indexed 9)
     if (track.channel === 9) {
       return 'drums';
@@ -429,7 +442,7 @@ export class MidiPlayer {
 
     // A studio track can supply its GM program separately from the keyboard family.
     const model = GM_PROGRAM_TO_INSTRUMENT[track.programNumber];
-    if (ORGANS.has(model)) return model;
+    if (SUSTAINED.has(model)) return model;
 
     // 2. Direct valid string instrument (e.g. from studio DemoSongs)
     if (typeof track.instrument === 'string' && VALID_3D_INSTRUMENTS.has(track.instrument)) {
@@ -447,6 +460,9 @@ export class MidiPlayer {
     }
 
     // 4. High-Precision Track Name Inspection (Arranger Intent for Program 0 or unassigned tracks)
+    const label = trackName.replaceAll('_', ' ');
+    if (satb && /^(?:s|a|t|b|altos?|tenors?|bass(?:es)?|bajos?)$/.test(label.trim())) return 'choir';
+    if (CHOIR_NAME.test(label) && !/\b(sax(?:ophone)?|recorder|clarinet|organ|flute|pad|lead)\b/i.test(label)) return 'choir';
     // A. Double Bass / Contrabajo:
     if (/\b(contrabajo|double\s*bass|upright\s*bass|acoustic\s*bass|bajo\s*ac[uú]stico|standup\s*bass)\b/i.test(trackName)) {
       return 'doubleBass';
@@ -617,6 +633,7 @@ export class MidiPlayer {
     const instFamily = (track.instrument?.family || '').toLowerCase();
     const instName = (track.instrument?.name || '').toLowerCase();
 
+    if (CHOIR_NAME.test(instName)) return 'choir';
     if (HAMMOND_NAME.test(instName)) return 'hammond';
     if (/\b(?:church|pipe) organ\b/.test(instName)) return 'pipeOrgan';
     if (instFamily.includes('piano') || instFamily.includes('organ')) {
@@ -907,7 +924,7 @@ export class MidiPlayer {
       // A pending note-off can now target a different model.
       if (this.isPlaying) this._releaseAllVisuals();
       this._notifyTrackUpdate();
-      if (this.isPlaying) this._restoreOrgans(this.visualProcessedTime, false);
+      if (this.isPlaying) this._restoreSustainedParts(this.visualProcessedTime, false);
       if (moved) this.play();
     }
   }
@@ -988,9 +1005,9 @@ export class MidiPlayer {
     if (this.onStateChange) this.onStateChange(true, false);
 
     this._emitVisibleInstruments(this.currentTime, true);
-    // Organ notes have no decay. Restore sustained voices across a pause
+    // Restore sustained organ and choir voices across a pause
     // or seek, leaving notes at the boundary to the normal scheduler.
-    if (this.currentTime > 0) this._restoreOrgans(this.currentTime, true);
+    if (this.currentTime > 0) this._restoreSustainedParts(this.currentTime, true);
 
     this._startLoop();
   }
@@ -1091,7 +1108,7 @@ export class MidiPlayer {
         });
       } else if (visualDelta > MAX_VISUAL_CATCH_UP_SECONDS) {
         this._releaseAllVisuals();
-        this._restoreOrgans(this.currentTime, false);
+        this._restoreSustainedParts(this.currentTime, false);
       }
       this._emitVisibleInstruments(this.currentTime);
 
@@ -1192,13 +1209,14 @@ export class MidiPlayer {
     }
   }
 
-  _restoreOrgans(time, resumeAudio) {
-    const expression = new Map(this._activeInstruments.filter(id => ORGANS.has(id)).map(id => [id, 1]));
-    if (!expression.size) return;
+  _restoreSustainedParts(time, resumeAudio) {
+    const active = new Set(this._activeInstruments.filter(id => SUSTAINED.has(id)));
+    if (!active.size) return;
+    const expression = new Map([...active].filter(id => ORGANS.has(id)).map(id => [id, 1]));
     for (const event of this.events) {
       if (event.time > time || (resumeAudio && event.time >= time - 0.000001)) break;
-      if (!expression.has(event.instanceId)) continue;
-      if (event.type === 'cc' && event.controller === 11) expression.set(event.instanceId, event.value);
+      if (!active.has(event.instanceId)) continue;
+      if (event.type === 'cc' && event.controller === 11 && expression.has(event.instanceId)) expression.set(event.instanceId, event.value);
       if (event.type !== 'on' || event.time + event.duration <= time) continue;
       if (resumeAudio) {
         this.soundEngine.triggerNoteOn(event.instanceId, this._audioClock ? event.midi : event.name, event.velocity, undefined,
@@ -1451,12 +1469,14 @@ export class MidiPlayer {
   }
 
   _updateKaraoke(time = this.currentTime) {
-    if (this.onKaraokeUpdate && this.karaokeData?.hasLyrics) {
-      this.onKaraokeUpdate(KaraokeParser.getFrame(this.karaokeData.lines, time));
+    if (this.karaokeData?.hasLyrics) {
+      this.karaokeFrame = KaraokeParser.getFrame(this.karaokeData.lines, time);
+      this.onKaraokeUpdate?.(this.karaokeFrame);
     }
   }
 
   clearKaraoke() {
+    this.karaokeFrame = null;
     this.karaokeData = { hasLyrics: false, lines: [], fullText: '', isKaraoke: false };
     if (this.onKaraokeLoaded) {
       this.onKaraokeLoaded(this.karaokeData);

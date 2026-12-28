@@ -469,7 +469,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
-          'piano', 'hammond', 'pipeOrgan', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
+          'piano', 'hammond', 'pipeOrgan', 'choir', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -999,6 +999,7 @@ export class UIManager {
 
     const availableInstruments = [
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
+      { id: 'choir', label: i18n.t('camera.choir') },
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
       { id: 'drums', label: isEs ? '🥁 Batería Acústica' : '🥁 Acoustic Drums' },
@@ -1296,8 +1297,8 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const organ = preset.match(/^(hammond|pipeOrgan)(?=_|$)/)?.[0];
-      if (organ && !this.sceneManager.allInstruments[organ]) {
+      const ensemble = preset.match(/^(hammond|pipeOrgan|choir)(?=_|$)/)?.[0];
+      if (ensemble && !this.sceneManager.allInstruments[ensemble]) {
         this._selectCameraPreset('overview');
       } else if (piano && !this.sceneManager.allInstruments[piano]) {
         const target = this.sceneManager.allInstruments.piano ? 'piano' : 'overview';
@@ -1305,7 +1306,7 @@ export class UIManager {
         if (!camera.directorMode) {
           this.dom.camButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.preset === target));
         }
-      } else if (piano || organ || preset === 'overview') {
+      } else if (piano || ensemble || preset === 'overview') {
         camera.setPreset(preset, 0.72);
       }
     };
@@ -1342,6 +1343,7 @@ export class UIManager {
         return scores;
       }, {});
       this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
+      this.sceneManager.allInstruments.choir?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.hammond?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.pipeOrgan?.setTracks(this.midiPlayer.trackInfos);
     }
@@ -1367,7 +1369,8 @@ export class UIManager {
       } else {
         const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar')) ||
           (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan')) ||
-          (preset.startsWith('hammond_') && activeSet.has('hammond'));
+          (preset.startsWith('hammond_') && activeSet.has('hammond')) ||
+          (preset.startsWith('choir_') && activeSet.has('choir'));
         btn.style.display = isPresent ? 'inline-flex' : 'none';
       }
     });
