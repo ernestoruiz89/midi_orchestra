@@ -1233,6 +1233,15 @@ export class SoundEngine {
 
   _buildSoloSynth(id) {
     const family = soloFamily(id);
+    if (family === 'sax') {
+      this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 2.0,
+        modulationIndex: 2.5,
+        oscillator: { type: 'sawtooth' },
+        envelope: { attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.35 }
+      }).connect(this.channels[id]);
+      return;
+    }
     if (family === 'trumpet') {
       this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
         harmonicity: 1.0,
@@ -1327,20 +1336,12 @@ export class SoundEngine {
       envelope: { attack: 0.03, decay: 0.6, sustain: 0.7, release: 0.8 }
     }).connect(this.channels.synth);
 
-    // Saxophone: Expressive breathy reed FM
-    this.synths.sax = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 2.0,
-      modulationIndex: 2.5,
-      oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.35 }
-    }).connect(this.channels.sax);
-
     this.synths.strings = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 12 },
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
+    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1889,7 +1890,6 @@ export class SoundEngine {
       this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();
       if (this.synths.synth) this.synths.synth.releaseAll();
-      if (this.synths.sax) this.synths.sax.releaseAll();
       if (this.synths.xylophone) this.synths.xylophone.releaseAll();
       this.synths.vibraphone?.releaseAll();
       if (this.synths.tubularBells) this.synths.tubularBells.releaseAll();

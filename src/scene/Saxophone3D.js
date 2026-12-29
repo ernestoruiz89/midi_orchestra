@@ -1,6 +1,11 @@
 import * as THREE from 'three';
-import gsap from 'gsap';
+import { BellWaves } from './BellWaves.js';
+import { polished } from './PolishedMetal.js';
+import { mergeStaticMeshes } from './StaticMeshes.js';
+import { OrchestralSection } from './OrchestralSection.js';
 import { AirIntakeEffect } from './AirIntakeEffect.js';
+
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 /**
  * Custom continuous C1 curve for the Saxophone U-bow (Codo).
@@ -45,80 +50,40 @@ class SaxBowCurve extends THREE.Curve {
   }
 }
 
-/**
- * Saxophone3D: High-Fidelity Professional Concert Alto Saxophone
- * Handcrafted Selmer Mark VI / Yamaha Custom Z aesthetic
- * - Proportional conical body tube with rib bands, tenon socket & clamp screw
- * - Ergonomic neck (tudel) with underslung strengthening rib & articulated octave mechanism
- * - Sculpted ebonite mouthpiece with beveled beak, cane reed & dual-screw brass ligature
- * - Full mechanical keywork: 4 nickel axle rods, posts, extruded tone-hole chimneys,
- *   cazoletas with leather pads & concave mother-of-pearl touches (LH: B, A, G; RH: F, E, D)
- * - Palm keys (D, Eb, F), side chromatic keys (Bb, C, high E), pinky tables with rollers & front F
- * - Flawless 180° circular U-bow (codo) with zero gaps, seamless tangents & gold brass skid guard
- * - Structural body-to-bell brace connecting body to bell
- * - Flared bell with rolled rim bead, low B/Bb key cups & sculpted wire key guard with green felt bumpers
- * - Procedural hand-engraved floral acanthus & maker crest bump map
- * - Concert stage stand with cushioned horizontal velvet roller rest and weighted base
- * - AirIntakeEffect breath dynamics, pitch-sensitive key articulation & acoustic bell resonance
- */
-export class Saxophone3D {
-  constructor(scene) {
-    this.scene = scene;
+// Floating concert alto with independent hinges, reed and bell effects.
+export class Saxophone3D extends OrchestralSection {
+  constructor(scene, finish = 'gold') {
+    super('sax', () => [0], pitch => this._getFingering(pitch));
     this.group = new THREE.Group();
-
-    // Positioned front-right stage (Woodwind / Sax section)
-    this.group.position.set(3.4, 1.25, 1.8);
-    // Angled to project sound toward conductor and audience matching trumpet & trombone
-    this.group.rotation.set(0.04, -Math.PI * 0.32, 0.02);
-
+    this.group.name = 'sax';
+    this.group.position.y = 1.36;
     this.keyPads = [];
     this.auxKeys = [];
-    this.octaveKey = null;
-    this.bellMesh = null;
-    this.saxBody = null;
-    this.bellGroup = null;
-    this.shockwaveRings = [];
-    this.airIntake = null;
-    this.bellOpeningHeight = 0.385;
-    this.bellOpeningRadius = 0.1065;
-
-    this._buildMaterials();
-    this._buildStand();
+    this._buildMaterials(finish);
     this._buildSaxophone();
-    this._buildShockwaveRings();
-
-    this.scene.add(this.group);
+    this.saxBody.scale.setScalar(1.22);
+    this.players = [{ seat: 0, root: this.saxBody }];
+    this._batchHardware();
+    this.waves = new BellWaves(this.bellOpening, {
+      radius: 0.115, thickness: 0.013, color: 0xffdf79, duration: 0.58, travel: 0.46, growth: 1.55
+    });
+    this.shockwaveRings = this.waves.rings;
+    this.reset();
+    scene.add(this.group);
   }
 
-  _buildMaterials() {
-    // Rich vintage gold brass lacquer with high-gloss clearcoat
-    this.brassMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xedba32,
-      roughness: 0.13,
-      metalness: 0.90,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.05
-    });
-
-    // Darker warm gold inner bell finish
-    this.innerBellMaterial = new THREE.MeshStandardMaterial({
-      color: 0xc48c18,
-      roughness: 0.32,
-      metalness: 0.85,
-      side: THREE.BackSide
-    });
-
-    // Engraved bell outer lacquer with procedural floral bump map
-    const engravingBump = this._createEngravingTexture();
-    this.engravedBellMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xedba32,
-      roughness: 0.13,
-      metalness: 0.90,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.05,
-      bumpMap: engravingBump,
-      bumpScale: 0.006
-    });
+  _buildMaterials(finish) {
+    const silver = finish === 'nickel';
+    this.brassMaterial = polished(silver ? 0xd3dfef : 0xffba48);
+    this.innerBellMaterial = polished(silver ? 0xdfe6f6 : 0xffac35, true);
+    this.nickelRodsMaterial = polished(silver ? 0xffc263 : 0xd3dfef);
+    this.engravedBellMaterial = polished(silver ? 0xd3dfef : 0xffba48);
+    const engraving = this._createEngravingTexture();
+    if (engraving) {
+      this.engravedBellMaterial.map = engraving;
+      this.engravedBellMaterial.bumpMap = engraving;
+      this.engravedBellMaterial.bumpScale = 0.00045;
+    }
 
     // Mother-of-pearl finger button inlays with authentic iridescence and pearl luster
     this.pearlMaterial = new THREE.MeshPhysicalMaterial({
@@ -142,20 +107,6 @@ export class Saxophone3D {
       color: 0x222a3a,
       roughness: 0.30,
       metalness: 0.90
-    });
-
-    // Mechanical axle rods and pivot screws (Polished Nickel / Chrome)
-    this.nickelRodsMaterial = new THREE.MeshStandardMaterial({
-      color: 0xd8dade,
-      roughness: 0.16,
-      metalness: 0.94
-    });
-
-    // Chrome hardware for stand and bracing
-    this.chromeMaterial = new THREE.MeshStandardMaterial({
-      color: 0xe0e2e8,
-      roughness: 0.12,
-      metalness: 0.95
     });
 
     // Soft Italian leather tone hole pads
@@ -184,20 +135,6 @@ export class Saxophone3D {
       color: 0xc8a165,
       roughness: 0.82,
       metalness: 0.02
-    });
-
-    // Satin black stand metalwork
-    this.standMaterial = new THREE.MeshStandardMaterial({
-      color: 0x18181c,
-      roughness: 0.60,
-      metalness: 0.30
-    });
-
-    // Black velvet cradle padding
-    this.velvetMaterial = new THREE.MeshStandardMaterial({
-      color: 0x0e0e11,
-      roughness: 0.92,
-      metalness: 0.05
     });
 
     // Emerald green key bumper felts
@@ -296,188 +233,37 @@ export class Saxophone3D {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.fillStyle = '#808080';
+    ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, 512, 512);
-
-    // Decorative borders
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(30, 20, 452, 472);
-    ctx.strokeStyle = '#202020';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(36, 26, 440, 460);
-
-    // Floral acanthus leaf scrolls
-    ctx.save();
-    ctx.translate(256, 280);
-
-    const drawLeaf = (angle, scale) => {
+    ctx.fillStyle = ctx.strokeStyle = '#aa8c63';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    // Two mirrored scrolls per revolution, set below the rolled rim.
+    for (const sign of [-1, 1]) {
       ctx.save();
-      ctx.rotate(angle);
-      ctx.scale(scale, scale);
+      ctx.translate(256, 203);
+      ctx.scale(sign, 1);
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.bezierCurveTo(-25, -60, -70, -120, 0, -180);
-      ctx.bezierCurveTo(70, -120, 25, -60, 0, 0);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
+      ctx.moveTo(0, 82);
+      ctx.bezierCurveTo(30, 45, 164, 42, 153, -38);
+      ctx.bezierCurveTo(147, -86, 82, -69, 99, -35);
+      ctx.bezierCurveTo(110, -16, 137, -34, 119, -43);
+      ctx.moveTo(0, 54);
+      ctx.bezierCurveTo(55, 14, 80, 35, 75, -35);
+      ctx.bezierCurveTo(49, -14, 30, -23, 0, 54);
+      ctx.moveTo(0, -71);
+      ctx.bezierCurveTo(42, -36, 14, -19, 0, 17);
+      ctx.moveTo(153, -36);
+      ctx.quadraticCurveTo(216, -47, 228, -90);
+      ctx.quadraticCurveTo(162, -85, 153, -36);
       ctx.stroke();
-
-      // Veins
-      for (let i = -140; i < -20; i += 25) {
-        ctx.beginPath();
-        ctx.moveTo(0, i);
-        ctx.lineTo(-20, i + 15);
-        ctx.moveTo(0, i);
-        ctx.lineTo(20, i + 15);
-        ctx.strokeStyle = '#e0e0e0';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
+      for (const y of [-112, -106, 101, 107]) ctx.fillRect(0, y, 256, 2);
       ctx.restore();
-    };
-
-    drawLeaf(0, 0.9);
-    drawLeaf(-0.45, 0.7);
-    drawLeaf(0.45, 0.7);
-    drawLeaf(-0.85, 0.5);
-    drawLeaf(0.85, 0.5);
-
-    // Maker Emblem Banner
-    ctx.fillStyle = '#222222';
-    ctx.fillRect(-140, -220, 280, 52);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-140, -220, 280, 52);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 20px serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('CUSTOM ALTO', 0, -196);
-    ctx.font = 'italic 13px serif';
-    ctx.fillText('CONCERT ARTISAN', 0, -178);
-
-    ctx.restore();
-
+    }
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.repeat.set(1.5, 1);
+    tex.repeat.x = 2;
     return tex;
-  }
-
-  _buildStand() {
-    const stand = new THREE.Group();
-    // Positioned so feet rest exactly on the stage floor (y = 0 in world coords)
-    stand.position.set(0, -1.25, 0);
-
-    // Heavy weighted cast base
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.25, 0.035, 32),
-      this.chromeMaterial
-    );
-    base.position.z = -0.04;
-    stand.add(base);
-
-    // 3 rubber leveling feet
-    for (let i = 0; i < 3; i++) {
-      const angle = (i * Math.PI * 2) / 3;
-      const foot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.010, 16),
-        this.standMaterial
-      );
-      foot.position.set(
-        Math.cos(angle) * 0.20,
-        -0.018,
-        Math.sin(angle) * 0.20 - 0.04
-      );
-      stand.add(foot);
-    }
-
-    // Telescopic lower column
-    const lowerPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.014, 0.60, 16),
-      this.chromeMaterial
-    );
-    lowerPole.position.set(0, 0.30, -0.04);
-    stand.add(lowerPole);
-
-    // Adjustment collar & wing nut
-    const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.045, 16),
-      this.chromeMaterial
-    );
-    collar.position.set(0, 0.60, -0.04);
-    stand.add(collar);
-
-    const wingNut = new THREE.Mesh(
-      new THREE.BoxGeometry(0.038, 0.012, 0.010),
-      this.chromeMaterial
-    );
-    wingNut.position.set(0.022, 0.60, -0.04);
-    stand.add(wingNut);
-
-    const upperPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.010, 0.010, 0.52, 16),
-      this.chromeMaterial
-    );
-    upperPole.position.set(0, 0.86, -0.04);
-    stand.add(upperPole);
-
-    // --- Lower Support Cradle (Padded horizontal shelf underneath bow) ---
-    // Bow apex is at y = -0.418 in group space (which is 1.25 - 0.418 = 0.832 above stand base).
-    // Bottom of outer brass is at y = 0.832 - 0.044 = 0.788.
-    const lowerArm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.007, 0.007, 0.13, 12).rotateX(Math.PI / 2),
-      this.chromeMaterial
-    );
-    lowerArm.position.set(0, 0.748, 0.025);
-    stand.add(lowerArm);
-
-    // Chrome vertical riser bracket
-    const lowerBracket = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0065, 0.0065, 0.045, 12),
-      this.chromeMaterial
-    );
-    lowerBracket.position.set(0, 0.760, 0.088);
-    stand.add(lowerBracket);
-
-    // Cushioned horizontal velvet roller rest supporting bow from underneath
-    // Width 9cm, thickness 2.2cm. Sits directly under bow without penetrating!
-    const lowerRest = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.011, 0.011, 0.090, 20).rotateZ(Math.PI / 2),
-      this.velvetMaterial
-    );
-    lowerRest.position.set(0, 0.776, 0.088);
-    stand.add(lowerRest);
-
-    // Chrome protective end caps on the roller
-    [-0.046, 0.046].forEach(capX => {
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0135, 0.0135, 0.005, 16).rotateZ(Math.PI / 2),
-        this.chromeMaterial
-      );
-      cap.position.set(capX, 0.776, 0.088);
-      stand.add(cap);
-    });
-
-    // --- Upper Cradle: Cradles lower body tube cleanly below pinky spatulas and keys ---
-    const upperYokeBracket = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.06, 12).rotateX(Math.PI / 2),
-      this.chromeMaterial
-    );
-    upperYokeBracket.position.set(0, 0.94, -0.035);
-    stand.add(upperYokeBracket);
-
-    const upperYoke = new THREE.Mesh(
-      new THREE.TorusGeometry(0.048, 0.010, 10, 24, Math.PI),
-      this.velvetMaterial
-    );
-    upperYoke.position.set(0, 0.94, -0.012);
-    upperYoke.rotation.x = Math.PI / 2;
-    stand.add(upperYoke);
-
-    this.group.add(stand);
   }
 
   _buildSaxophone() {
@@ -501,16 +287,14 @@ export class Saxophone3D {
     sax.add(mainBody);
 
     // Reinforcing soldered ribs (longitudinal brass strips for key posts)
-    const ribGeom = new THREE.BoxGeometry(0.004, bodyHeight * 0.82, 0.004);
-    const leftRib = new THREE.Mesh(ribGeom, this.brassMaterial);
-    leftRib.position.set(-0.034, 0, 0.006);
-    sax.add(leftRib);
+    // Follow the taper of the body so the soldered ribs stay flush.
+    for (const side of [-1, 1]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.004, bodyHeight * 0.82, 0.004), this.brassMaterial);
+      rib.position.set(side * 0.031, 0, 0.006);
+      rib.rotation.z = side * Math.atan((rBot - rTop) / bodyHeight);
+      sax.add(rib);
+    }
 
-    const rightRib = new THREE.Mesh(ribGeom, this.brassMaterial);
-    rightRib.position.set(0.034, 0, 0.006);
-    sax.add(rightRib);
-
-    // Top neck socket receiver (tenon collar)
     const topCollar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0245, 0.0245, 0.024, 24),
       this.brassMaterial
@@ -538,7 +322,7 @@ export class Saxophone3D {
     // ==========================================
     const neckY_start = bodyHeight / 2 + 0.024;
     const neckY_apex = bodyHeight / 2 + 0.150;
-    const neckZ_end = -0.155;
+    const neckZ_end = -0.164;
 
     // Curved neck centerline
     const neckCurve = new THREE.CatmullRomCurve3([
@@ -615,7 +399,7 @@ export class Saxophone3D {
     ]);
     const octaveBar = new THREE.Mesh(
       new THREE.TubeGeometry(octaveBarCurve, 16, 0.0022, 10, false),
-      this.brassMaterial
+      this.nickelRodsMaterial
     );
     octaveKeyGroup.add(octaveBar);
 
@@ -626,11 +410,19 @@ export class Saxophone3D {
     octaveHoop.position.set(0, -0.105, 0.092);
     octaveKeyGroup.add(octaveHoop);
 
-    sax.add(octaveKeyGroup);
-    this.octaveKey = octaveKeyGroup;
+    // The lever rocks about the bridge on the neck. Pivoting at the cup
+    // itself would move the hoop while leaving the octave vent closed.
+    const bridge = new THREE.Group();
+    bridge.position.copy(octaveKeyGroup.position).add(new THREE.Vector3(0, -0.045, 0.075));
+    octaveKeyGroup.position.sub(bridge.position);
+    bridge.add(octaveKeyGroup);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 0.022, 16).rotateZ(Math.PI / 2), this.brassMaterial);
+    pin.position.copy(bridge.position);
+    sax.add(bridge, pin);
+    this.octaveKey = bridge;
 
     // Natural Neck Cork: Beveled wrap along -Z
-    const corkLen = 0.035;
+    const corkLen = 0.023;
     const corkZ = neckZ_end - corkLen / 2;
     const cork = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0102, 0.0102, corkLen, 20).rotateX(Math.PI / 2),
@@ -639,43 +431,34 @@ export class Saxophone3D {
     cork.position.set(0, neckY_apex, corkZ);
     sax.add(cork);
 
-    // Ebonite Black Mouthpiece with Beveled Beak
-    const mpLen = 0.062;
+    // Flatten the reed table and taper the top of the beak towards the tip.
+    const mpLen = 0.082;
     const mpZ = neckZ_end - corkLen - mpLen / 2;
-    const mpBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0096, 0.0122, mpLen, 20).rotateX(Math.PI / 2),
-      this.eboniteMaterial
-    );
-    mpBody.position.set(0, neckY_apex, mpZ);
-    sax.add(mpBody);
-
-    // Beveled wedge beak (angled bite surface on top)
-    const beak = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0035, 0.010, 0.028, 16).rotateX(Math.PI / 2),
-      this.eboniteMaterial
-    );
-    beak.position.set(0, neckY_apex + 0.005, mpZ - 0.016);
-    sax.add(beak);
-
-    // Natural Cane Reed on bottom flat table
-    const reed = new THREE.Mesh(
-      new THREE.BoxGeometry(0.0125, 0.0028, mpLen * 0.88),
-      this.reedMaterial
-    );
-    reed.position.set(0, neckY_apex - 0.0105, mpZ);
+    const beak = new THREE.CylinderGeometry(1, 1, mpLen, 32, 24).rotateX(-Math.PI / 2);
+    const verts = beak.attributes.position;
+    for (let i = 0; i < verts.count; i++) {
+      const t = 0.5 - verts.getZ(i) / mpLen;
+      const taper = THREE.MathUtils.smoothstep(t, 0.4, 1);
+      const width = 0.014 - 0.005 * taper;
+      const y = (verts.getY(i) + 1) * (0.014 - 0.011 * taper) - 0.014;
+      verts.setXY(i, width * verts.getX(i), Math.max(-0.010, y));
+    }
+    beak.computeVertexNormals();
+    const mouthpiece = new THREE.Mesh(beak, this.eboniteMaterial);
+    mouthpiece.position.set(0, neckY_apex, mpZ);
+    sax.add(mouthpiece);
+    const reed = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.0019, mpLen * 0.93), this.reedMaterial);
+    reed.position.set(0, neckY_apex - 0.0112, mpZ - 0.002);
     sax.add(reed);
-
-    // Dual-Screw Gold Brass Ligature
-    const ligature = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0128, 0.0130, 0.022, 20).rotateX(Math.PI / 2),
-      this.brassMaterial
-    );
-    ligature.position.set(0, neckY_apex, mpZ + 0.008);
-    sax.add(ligature);
+    for (const dz of [0.003, 0.016]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.006, 28).rotateX(Math.PI / 2), this.brassMaterial);
+      band.position.set(0, neckY_apex, mpZ + dz);
+      sax.add(band);
+    }
 
     // 2 knurled brass tightening screws on top of ligature
     for (let s = 0; s < 2; s++) {
-      const screwZ = mpZ + 0.003 + s * 0.010;
+      const screwZ = mpZ + 0.003 + s * 0.013;
       const screw = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0025, 0.0025, 0.008, 10),
         this.brassMaterial
@@ -693,13 +476,13 @@ export class Saxophone3D {
 
     // AirIntakeEffect at the tip of the mouthpiece
     this.airIntake = new AirIntakeEffect(sax, {
-      origin: new THREE.Vector3(0, neckY_apex, mpZ - mpLen / 2),
+      origin: new THREE.Vector3(0, neckY_apex - 0.009, mpZ - mpLen / 2),
       outwardDirection: new THREE.Vector3(0, 0, -1),
       distance: 0.16
     });
 
     // ==========================================
-    // 3. FLAWLESS 180° CIRCULAR U-BOW (CODO)
+    // 3. CIRCULAR BOW
     // ==========================================
     // Mathematical 180° circular bend with uniform R=0.088m, perfectly tangential (0,-1,0) at body
     // and (0,1,0) at bell, with seamless vertical extensions inside both cylinders.
@@ -809,53 +592,75 @@ export class Saxophone3D {
     bowBellBead.position.set(0, 0.008, 0);
     bellGroup.add(bowBellBead);
 
-    // Continuous hollow bell profile expanding upward
-    const bellFlarePoints = [];
-    const innerPoints = [];
-    const segments = 32;
-    const bellHeight = 0.385;
-    const endR = 0.1065;
+    // Bend a hollow, expanding bore. Each cross-section stays perpendicular
+    // to the centreline, including the rim and the origin of the sound waves.
+    const height = 0.362;
+    const bend = 0.54;
+    const flare = t => 0.046 + 0.016 * t + 0.057 * t ** 5;
+    const arc = t => bend * t ** 2;
+    const steps = 48;
+    const centers = [new THREE.Vector3()];
+    for (let i = 1; i <= steps; i++) {
+      const a = arc((i - 0.5) / steps);
+      centers.push(centers[i - 1].clone().addScaledVector(new THREE.Vector3(0, Math.cos(a), Math.sin(a)), height / steps));
+    }
+    const shell = thickness => {
+      const profile = centers.map((_, i) => new THREE.Vector2(flare(i / steps) - thickness, height * i / steps));
+      const geometry = new THREE.LatheGeometry(profile, 64);
+      const { position, normal } = geometry.attributes;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        const row = i % profile.length;
+        const a = arc(row / steps);
+        v.fromBufferAttribute(position, i);
+        v.y = 0;
+        v.applyAxisAngle(X_AXIS, a).add(centers[row]);
+        position.setXYZ(i, v.x, v.y, v.z);
+        v.fromBufferAttribute(normal, i).applyAxisAngle(X_AXIS, a);
+        normal.setXYZ(i, v.x, v.y, v.z);
+      }
+      return geometry;
+    };
+    const outer = new THREE.Mesh(shell(0), this.engravedBellMaterial);
+    outer.castShadow = true;
+    bellGroup.add(outer, new THREE.Mesh(shell(0.0015), this.innerBellMaterial));
 
-    for (let j = 0; j <= segments; j++) {
-      const t = j / segments;
-      const r = 0.046 + 0.016 * t + 0.0445 * Math.pow(t, 3.8);
-      const y = t * bellHeight;
-      bellFlarePoints.push(new THREE.Vector2(r, y));
-      innerPoints.push(new THREE.Vector2(r - 0.0015, y));
+    const hoop = (parent, radius, wire, y, material) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, wire, 8, 64).rotateX(Math.PI / 2), material);
+      ring.position.y = y;
+      parent.add(ring);
+      return ring;
+    };
+    this.bellOpening = new THREE.Group();
+    this.bellOpening.name = 'bell-opening';
+    this.bellOpening.position.copy(centers[steps]);
+    this.bellOpening.rotation.x = bend;
+    bellGroup.add(this.bellOpening);
+    hoop(this.bellOpening, flare(1), 0.0037, 0, this.brassMaterial);
+    const trim = hoop(bellGroup, flare(46 / steps), 0.0012, 0, this.nickelRodsMaterial);
+    trim.position.copy(centers[46]);
+    trim.rotation.x = arc(46 / steps);
+    for (const dy of [-1, 1]) {
+      hoop(bellGroup, 0.0482, 0.0014, 0.008 + dy * 0.011, this.nickelRodsMaterial);
+      hoop(sax, 0.0446, 0.0015, -bodyHeight / 2 + dy * 0.010, this.nickelRodsMaterial);
+      hoop(sax, 0.024, 0.0014, bodyHeight / 2 + 0.010 + dy * 0.011, this.nickelRodsMaterial);
     }
 
-    const bellFlareGeom = new THREE.LatheGeometry(bellFlarePoints, 36);
-    const bellOuter = new THREE.Mesh(bellFlareGeom, this.engravedBellMaterial);
-    bellOuter.castShadow = true;
-    bellGroup.add(bellOuter);
-    this.bellMesh = bellOuter;
-
-    const bellInner = new THREE.Mesh(new THREE.LatheGeometry(innerPoints, 36), this.innerBellMaterial);
-    bellGroup.add(bellInner);
-
-    const throat = new THREE.Mesh(
-      new THREE.CircleGeometry(0.044, 24),
-      new THREE.MeshStandardMaterial({ color: 0x39200c, roughness: 0.9, side: THREE.DoubleSide })
-    );
-    throat.rotation.x = -Math.PI / 2;
-    throat.position.y = 0.008;
-    bellGroup.add(throat);
-
-    // Rolled Bell Rim Bead
-    const bellRim = new THREE.Mesh(
-      new THREE.TorusGeometry(endR, 0.0034, 12, 40).rotateX(Math.PI / 2),
-      this.brassMaterial
-    );
-    bellRim.position.y = bellHeight;
-    bellGroup.add(bellRim);
-    this.bellGroup = bellGroup;
-    this.bellOpeningHeight = bellHeight;
-    this.bellOpeningRadius = endR;
+    // Open circular brace, soldered between the body and the bell.
+    const brace = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.004, 10, 40), this.brassMaterial);
+    brace.rotation.y = Math.PI / 2;
+    brace.position.set(0, -0.094, 0.125);
+    sax.add(brace);
+    for (const z of [0.062, 0.176]) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, z < 0.1 ? 0.06 : 0.028, 16).rotateX(Math.PI / 2), this.nickelRodsMaterial);
+      bar.position.set(0, -0.094, z);
+      sax.add(bar);
+    }
 
     // --- Modern Side-Mounted Low B and Low Bb Keys (Right Side of Bell) ---
     const bellKeys = [
-      { id: 'lowB', x: 0.052, y: 0.16, z: 0.015, radius: 0.017 },
-      { id: 'lowBb', x: 0.056, y: 0.09, z: 0.012, radius: 0.019 }
+      { id: 'lowB', x: 0.061, y: 0.16, z: 0.015, radius: 0.017 },
+      { id: 'lowBb', x: 0.057, y: 0.09, z: 0.012, radius: 0.019 }
     ];
 
     bellKeys.forEach(bk => {
@@ -863,7 +668,7 @@ export class Saxophone3D {
         new THREE.CylinderGeometry(bk.radius, bk.radius, 0.008, 18).rotateZ(Math.PI / 2),
         this.brassMaterial
       );
-      chimney.position.set(bk.x * 0.90, bk.y, bk.z);
+      chimney.position.set(bk.x - 0.011, bk.y, bk.z);
       bellGroup.add(chimney);
 
       const keyGroup = new THREE.Group();
@@ -875,6 +680,9 @@ export class Saxophone3D {
       );
       keyGroup.add(cup);
 
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(bk.radius * 0.89, 0.0013, 8, 24).rotateY(Math.PI / 2), this.nickelRodsMaterial);
+      bezel.position.x = 0.0025;
+      keyGroup.add(bezel);
       const pad = new THREE.Mesh(
         new THREE.CylinderGeometry(bk.radius * 0.95, bk.radius * 0.95, 0.003, 16).rotateZ(Math.PI / 2),
         this.padMaterial
@@ -886,20 +694,24 @@ export class Saxophone3D {
       this.auxKeys.push({ id: bk.id, group: keyGroup, baseX: bk.x, isBellKey: true });
     });
 
-    // --- Sculptural Wire Key Guard protecting Low B and Bb ---
+    // Raised guards leave clearance for the low keys and their leather pads.
     const keyGuard = new THREE.Group();
-    const guardSpineCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.072, 0.04, 0.010),
-      new THREE.Vector3(0.076, 0.12, 0.014),
-      new THREE.Vector3(0.070, 0.20, 0.018)
-    ]);
-    const guardSpine = new THREE.Mesh(
-      new THREE.TubeGeometry(guardSpineCurve, 16, 0.0024, 10, false),
-      this.brassMaterial
-    );
-    keyGuard.add(guardSpine);
+    for (const side of [-1, 1]) {
+      const spine = new THREE.CatmullRomCurve3([
+        [0.055, 0.035, 0.014], [0.072, 0.060, 0.014 + side * 0.016],
+        [0.074, 0.093, 0.014 + side * 0.022], [0.076, 0.125, 0.014 + side * 0.008],
+        [0.076, 0.158, 0.014 + side * 0.021], [0.074, 0.19, 0.014 + side * 0.013],
+        [0.054, 0.21, 0.014]
+      ].map(p => new THREE.Vector3(...p)));
+      keyGuard.add(new THREE.Mesh(new THREE.TubeGeometry(spine, 36, 0.0026, 10), this.brassMaterial));
+    }
+    for (const y of [0.09, 0.16]) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.044, 12).rotateX(Math.PI / 2), this.nickelRodsMaterial);
+      bar.position.set(0.075, y, 0.014);
+      keyGuard.add(bar);
+    }
 
-    // Cross brace struts anchoring to bell wall
+    // Emerald Green Felt
     [0.05, 0.12, 0.19].forEach((sy) => {
       const strut = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0018, 0.0018, 0.024, 8).rotateZ(Math.PI / 2),
@@ -922,7 +734,7 @@ export class Saxophone3D {
         new THREE.CylinderGeometry(0.005, 0.005, 0.006, 12).rotateZ(Math.PI / 2),
         this.feltGreenMaterial
       );
-      feltBumper.position.set(0.064, by, 0.014);
+      feltBumper.position.set(0.070, by, 0.014);
       keyGuard.add(feltBumper);
     });
     bellGroup.add(keyGuard);
@@ -957,7 +769,7 @@ export class Saxophone3D {
 
       // Turned pillar stem
       const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0022, 0.0032, postLen, 10).rotateZ(Math.PI / 2),
+        new THREE.CylinderGeometry(0.0022, 0.0032, postLen, 10).rotateX(Math.PI / 2),
         this.brassMaterial
       );
       const midDist = rAtY + postLen * 0.5;
@@ -1028,25 +840,38 @@ export class Saxophone3D {
     sax.add(sideRod);
     [-0.075, 0.035].forEach(py => buildPost(sideRodPos, py));
 
+    // The long octave linkage and its pivots run along the player's right.
+    const octaveRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0021, 0.0021, 0.28, 14), this.nickelRodsMaterial);
+    octaveRod.position.set(0.032, 0.18, -0.009);
+    sax.add(octaveRod);
+    for (const y of [0.043, 0.149, 0.256, 0.317]) buildPost(octaveRod.position, y);
+    for (const y of [0.189, 0.224, 0.26]) {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.009, 24).rotateZ(Math.PI / 2), this.brassMaterial);
+      pad.position.set(getSaxRadius(y) + 0.003, y, 0.002);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0016, 8, 24).rotateY(Math.PI / 2), this.nickelRodsMaterial);
+      rim.position.set(getSaxRadius(y) + 0.008, y, 0.002);
+      sax.add(pad, rim);
+    }
+
     // ==========================================
     // 7. PRIMARY FINGER BUTTONS & ARTICULATED MECHANISM
     // ==========================================
-    const upperKeyAngle = 0.36; // Radian azimuth angle of front upper finger stack (mano izquierda)
-    const lowerKeyAngle = -0.36; // Radian azimuth angle of lower finger stack in white box (mano derecha)
+    const upperKeyAngle = 0.49;
+    const lowerKeyAngle = 0.17;
 
     const stackKeys = [
       // UPPER STACK (Left Hand: B, Bis, A, G) - rod a la derecha, apertura hacia fuera con rotación positiva amplificada
-      { id: 'B',   name: 'B',      y: 0.140, midiThresh: 71, cupR: 0.0132, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000, isBis: false },
-      { id: 'Bis', name: 'Bis Bb', y: 0.115, midiThresh: 70, cupR: 0.0084, pearlR: 0.0068, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000, isBis: true },
-      { id: 'A',   name: 'A',      y: 0.090, midiThresh: 69, cupR: 0.0136, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000, isBis: false },
-      { id: 'G',   name: 'G',      y: 0.040, midiThresh: 67, cupR: 0.0142, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000, isBis: false },
+      { id: 'B',   y: 0.140, cupR: 0.0132, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000 },
+      { id: 'Bis', y: 0.115, cupR: 0.0084, pearlR: 0.0068, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000 },
+      { id: 'A',   y: 0.090, cupR: 0.0136, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000 },
+      { id: 'G',   y: 0.040, cupR: 0.0142, pearlR: 0.0105, rod: upperRodPos, angle: upperKeyAngle, restAngle: 0.200, pressedAngle: 0.000 },
       // LOWER STACK (Right Hand: F, E, D) - apertura hacia fuera con rotación negativa amplificada (4mm de recorrido)
-      { id: 'F',   name: 'F',      y: -0.065, midiThresh: 65, cupR: 0.0148, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000, isBis: false },
-      { id: 'E',   name: 'E',      y: -0.115, midiThresh: 64, cupR: 0.0152, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000, isBis: false },
-      { id: 'D',   name: 'D',      y: -0.165, midiThresh: 62, cupR: 0.0158, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000, isBis: false }
+      { id: 'F',   y: -0.065, cupR: 0.0148, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000 },
+      { id: 'E',   y: -0.115, cupR: 0.0152, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000 },
+      { id: 'D',   y: -0.165, cupR: 0.0158, pearlR: 0.0110, rod: lowerRodPos, angle: lowerKeyAngle, restAngle: -0.200, pressedAngle: 0.000 }
     ];
 
-    stackKeys.forEach((k, idx) => {
+    stackKeys.forEach(k => {
       const rBody = getSaxRadius(k.y);
       const ux = Math.sin(k.angle);
       const uz = Math.cos(k.angle);
@@ -1169,14 +994,16 @@ export class Saxophone3D {
 
       // Raised Gold Brass Bezel Collar encircling the mother-of-pearl touchpiece
       const collar = new THREE.Mesh(
-        new THREE.TorusGeometry(k.pearlR * 1.01, 0.0010, 8, 24),
-        this.brassMaterial
+        new THREE.TorusGeometry(k.pearlR * 1.02, 0.0014, 8, 24),
+        this.nickelRodsMaterial
       );
       collar.position.z = 0.0026;
       cupGroup.add(collar);
 
       // Concave Mother-of-Pearl Finger Button Inlay (Pure iridescent pearl bowl with independent touch luminescence)
       const pearlMat = this.pearlMaterial.clone();
+      pearlMat.emissive.setHex(0xffb844);
+      pearlMat.emissiveIntensity = 0;
       const pearl = new THREE.Mesh(
         this._createPearlGeometry(k.pearlR, 0.0014),
         pearlMat
@@ -1193,12 +1020,7 @@ export class Saxophone3D {
         group: keyGroup,
         pearlMesh: pearl,
         restAngle: k.restAngle,
-        pressedAngle: k.pressedAngle,
-        rotAxis: 'y',
-        baseZ: keyGroup.position.z,
-        baseX: keyGroup.position.x,
-        midiThresh: k.midiThresh,
-        index: idx
+        pressedAngle: k.pressedAngle
       });
     });
 
@@ -1244,7 +1066,7 @@ export class Saxophone3D {
 
     // Right Hand Side Keys (Bb, C, High E)
     const sideKeyYs = [0.030, -0.020, -0.070];
-    sideKeyYs.forEach((sy) => {
+    sideKeyYs.forEach((sy, i) => {
       const sideGroup = new THREE.Group();
       sideGroup.position.set(0.042, sy, -0.006);
 
@@ -1262,6 +1084,7 @@ export class Saxophone3D {
       sideGroup.add(spatula);
 
       sax.add(sideGroup);
+      this.auxKeys.push({ id: 'side_' + i, group: sideGroup });
     });
 
     // Left Pinky Table Cluster (Low Bb, B, C#, G#) with brass rollers
@@ -1287,7 +1110,6 @@ export class Saxophone3D {
 
     // ==========================================
     // RIGHT HAND PINKY TABLE: LOW Eb & LOW C SPATULAS & CUPS
-    // (Sculpted to photo reference & MIDIs2Jam2 oval pair silhouette)
     // ==========================================
     const rightPinkyGroup = new THREE.Group();
     // Positioned in the RED BOX on the left flank below D key (y = -0.204, azimuth = -1.80)
@@ -1424,7 +1246,7 @@ export class Saxophone3D {
 
     // Upper Black Ebonite Barrel Roller
     const ebRollerGeom = this._createBarrelRollerGeometry(rollerLen, rollerR, rollerR * 0.82);
-    const ebRoller = new THREE.Mesh(ebRollerGeom, this.eboniteMaterial.clone());
+    const ebRoller = new THREE.Mesh(ebRollerGeom, this.eboniteMaterial);
     ebRoller.quaternion.copy(rollerQuat);
     ebRoller.position.set(rollerMidX, -0.0018, 0.0028);
     ebSpatulaGroup.add(ebRoller);
@@ -1468,7 +1290,7 @@ export class Saxophone3D {
 
     // Lower Black Ebonite Barrel Roller (Parallel to upper roller, snug 0.8mm clearance)
     const cRollerGeom = this._createBarrelRollerGeometry(rollerLen, rollerR, rollerR * 0.82);
-    const cRoller = new THREE.Mesh(cRollerGeom, this.eboniteMaterial.clone());
+    const cRoller = new THREE.Mesh(cRollerGeom, this.eboniteMaterial);
     cRoller.quaternion.copy(rollerQuat);
     cRoller.position.set(rollerMidX, 0.0018, 0.0028);
     cSpatulaGroup.add(cRoller);
@@ -1488,8 +1310,8 @@ export class Saxophone3D {
 
     // --- Low Eb and Low C Tone Hole Chimneys & Articulated Key Cups ---
     const lowerBodyKeys = [
-      { id: 'lowEb', y: -0.208, x: 0.041, z: 0.014, radius: 0.0155, midiThresh: 63, spatulaGroup: ebSpatulaGroup, roller: ebRoller },
-      { id: 'lowC',  y: -0.252, x: 0.044, z: 0.016, radius: 0.0170, midiThresh: 60, spatulaGroup: cSpatulaGroup, roller: cRoller }
+      { id: 'lowEb', y: -0.208, x: 0.041, z: 0.014, radius: 0.0155, spatulaGroup: ebSpatulaGroup },
+      { id: 'lowC',  y: -0.252, x: 0.044, z: 0.016, radius: 0.0170, spatulaGroup: cSpatulaGroup }
     ];
 
     lowerBodyKeys.forEach(lbk => {
@@ -1546,9 +1368,9 @@ export class Saxophone3D {
         id: lbk.id,
         group: cupGroup,
         spatulaGroup: lbk.spatulaGroup,
-        rollerMesh: lbk.roller,
+
         baseX: lbk.x,
-        midiThresh: lbk.midiThresh,
+
         isLowerBodyKey: true
       });
     });
@@ -1663,357 +1485,114 @@ export class Saxophone3D {
     this.group.add(sax);
   }
 
-  _buildShockwaveRings() {
-    for (let i = 0; i < 4; i++) {
-      const ringGeom = new THREE.TorusGeometry(this.bellOpeningRadius, 0.0025, 6, 28).rotateX(Math.PI / 2);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0xffcc00,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false
-      });
-      const ring = new THREE.Mesh(ringGeom, ringMat);
-      ring.position.set(0, this.bellOpeningHeight, 0);
-      this.bellGroup.add(ring);
-      this.shockwaveRings.push(ring);
+  _batchHardware() {
+    // Keep each hinge independent. Batch only the pieces that move together.
+    const pivots = new Set([this.saxBody, this.octaveKey]);
+    for (const key of [...this.keyPads, ...this.auxKeys]) {
+      pivots.add(key.group);
+      if (key.spatulaGroup) pivots.add(key.spatulaGroup);
     }
+    const batches = new Map();
+    this.saxBody.traverse(mesh => {
+      if (!mesh.isMesh || mesh.material.transparent) return;
+      let pivot = mesh.parent;
+      while (!pivots.has(pivot)) pivot = pivot.parent;
+      if (!batches.has(pivot)) batches.set(pivot, []);
+      batches.get(pivot).push(mesh);
+    });
+    for (const [pivot, meshes] of batches) mergeStaticMeshes(pivot, meshes);
   }
 
-  _getFingering(midiPitch) {
-    let p = midiPitch;
+  _getFingering(pitch) {
+    // Map the concert pitch to written alto fingering. Fold only the visual
+    // part into the instrument's range, leaving the original audio untouched.
+    let p = pitch + 9;
     while (p < 58) p += 12;
     while (p > 90) p -= 12;
-
-    const isOctave = p >= 73; // D5 and above uses octave key
-    const pitchInOctave = p % 12;
-
-    const active = {
-      B: false,
-      Bis: false,
-      A: false,
-      G: false,
-      F: false,
-      E: false,
-      D: false,
-      lowC: false,
-      lowEb: false,
-      octave: isOctave,
-      bellKeys: p < 60,
-      palmKeys: p >= 86
-    };
-
-    if (p < 60) {
-      // Low Bb / Low B: all finger keys + low C + bell keys
+    const active = { octave: p >= 74 };
+    if (p >= 86) {
+      active.palm_0 = true;
+      active.palm_1 = p >= 87;
+      active.palm_2 = p >= 89;
+      active.side_2 = p >= 88;
+    } else if (p <= 61) {
       active.B = active.A = active.G = active.F = active.E = active.D = true;
       active.lowC = true;
-      active.bellKeys = true;
-    } else if (p === 60) {
-      // Low C: all finger keys + low C spatula
-      active.B = active.A = active.G = active.F = active.E = active.D = true;
-      active.lowC = true;
-    } else if (p === 61) {
-      // Low C#: open
-    } else if (p >= 86) {
-      // Altissimo / Palm register
-      active.palmKeys = true;
-      if (p >= 88) active.B = true;
+      active.lowB = p <= 59;
+      active.lowBb = p === 58;
     } else {
-      // Standard chromatic saxophone fingerings (replicated in octaves 4 & 5):
-      switch (pitchInOctave) {
-        case 2: // D (62, 74)
-          active.B = active.A = active.G = active.F = active.E = active.D = true;
-          break;
-        case 3: // Eb (63, 75)
-          active.B = active.A = active.G = active.F = active.E = active.D = true;
-          active.lowEb = true;
-          break;
-        case 4: // E (64, 76)
-          active.B = active.A = active.G = active.F = active.E = true;
-          break;
-        case 5: // F (65, 77)
-          active.B = active.A = active.G = active.F = true;
-          break;
-        case 6: // F# (66, 78)
-          active.B = active.A = active.G = active.E = true;
-          break;
-        case 7: // G (67, 79)
-          active.B = active.A = active.G = true;
-          break;
-        case 8: // G# (68, 80)
-          active.B = active.A = active.G = true;
-          break;
-        case 9: // A (69, 81)
-          active.B = active.A = true;
-          break;
-        case 10: // Bb (70, 82)
-          active.B = active.Bis = true;
-          break;
-        case 11: // B (71, 83)
-          active.B = true;
-          break;
-        case 0: // C (72, 84)
-          active.A = true; // Middle finger C
-          break;
-        case 1: // C# (73, 85)
-          // Open
-          break;
-      }
+      const keys = ['A', '', 'BAGFED', 'BAGFED', 'BAGFE', 'BAGF', 'BAGE', 'BAG', 'BAG', 'BA', 'B', 'B'];
+      for (const key of keys[p % 12]) active[key] = true;
+      active.lowEb = p % 12 === 3;
+      active.Bis = p % 12 === 10;
     }
-
     return active;
   }
 
-  onNoteOn(midiPitch, velocity = 0.8, eventTime = null, trackIndex = null, duration = 0.5) {
-    const vel = Math.max(0.3, Math.min(1.0, velocity));
-    const holdDuration = Math.max(0.18, Math.min(1.4, duration ? duration * 0.82 : 0.38));
-
-    if (this.airIntake) {
-      this.airIntake.start(vel);
-    }
-
-    const fingering = this._getFingering(midiPitch);
-
-    if (this.octaveKey) {
-      gsap.killTweensOf(this.octaveKey.rotation);
-      gsap.to(this.octaveKey.rotation, {
-        x: fingering.octave ? -0.26 : 0,
-        duration: 0.04,
-        ease: 'power2.out',
-        onComplete: () => {
-          gsap.to(this.octaveKey.rotation, {
-            x: 0,
-            duration: 0.12,
-            delay: holdDuration,
-            ease: 'power1.in'
-          });
-        }
-      });
-    }
-
-    this.keyPads.forEach((k) => {
-      const isDown = !!fingering[k.id];
-      const targetRot = isDown ? k.pressedAngle : k.restAngle;
-
-      gsap.killTweensOf(k.group.rotation);
-      gsap.to(k.group.rotation, {
-        y: targetRot,
-        duration: 0.035,
-        ease: 'power2.out',
-        onComplete: () => {
-          gsap.to(k.group.rotation, {
-            y: k.restAngle,
-            duration: 0.14,
-            delay: holdDuration,
-            ease: 'power1.in'
-          });
-        }
-      });
-
-      // Pearl button touch luminescence / golden iridescent sheen
-      if (k.pearlMesh && k.pearlMesh.material) {
-        gsap.killTweensOf(k.pearlMesh.material);
-        if (isDown) {
-          k.pearlMesh.material.emissive.setHex(0xffaa22);
-          k.pearlMesh.material.emissiveIntensity = 1.6 * vel;
-          gsap.to(k.pearlMesh.material, {
-            emissiveIntensity: 0.0,
-            duration: 0.16,
-            delay: holdDuration,
-            ease: 'power1.in'
-          });
-        } else {
-          k.pearlMesh.material.emissiveIntensity = 0.0;
-        }
-      }
-    });
-
-    this.auxKeys.forEach(ak => {
-      if (ak.isBellKey) {
-        const isClosed = fingering.bellKeys;
-        const targetX = isClosed ? ak.baseX * 0.93 : ak.baseX;
-        gsap.killTweensOf(ak.group.position);
-        gsap.to(ak.group.position, {
-          x: targetX,
-          duration: 0.04,
-          ease: 'power2.out',
-          onComplete: () => {
-            gsap.to(ak.group.position, {
-              x: ak.baseX,
-              duration: 0.14,
-              delay: holdDuration,
-              ease: 'power1.in'
-            });
-          }
-        });
-      } else if (ak.isLowerBodyKey) {
-        const isClosed = ak.id === 'lowC' ? fingering.lowC : (ak.id === 'lowEb' ? fingering.lowEb : false);
-        const targetX = isClosed ? ak.baseX * 0.93 : ak.baseX;
-        gsap.killTweensOf(ak.group.position);
-        gsap.to(ak.group.position, {
-          x: targetX,
-          duration: 0.04,
-          ease: 'power2.out',
-          onComplete: () => {
-            gsap.to(ak.group.position, {
-              x: ak.baseX,
-              duration: 0.14,
-              delay: holdDuration,
-              ease: 'power1.in'
-            });
-          }
-        });
-
-        // Spatula inward physical depression (-0.28 rad / 4mm travel)
-        if (ak.spatulaGroup) {
-          gsap.killTweensOf(ak.spatulaGroup.rotation);
-          const targetSpatulaRot = isClosed ? -0.28 : 0.0;
-          gsap.to(ak.spatulaGroup.rotation, {
-            y: targetSpatulaRot,
-            duration: 0.04,
-            ease: 'power2.out',
-            onComplete: () => {
-              gsap.to(ak.spatulaGroup.rotation, {
-                y: 0.0,
-                duration: 0.14,
-                delay: holdDuration,
-                ease: 'power1.in'
-              });
-            }
-          });
-        }
-
-        // Roller touch sheen highlight
-        if (ak.rollerMesh && ak.rollerMesh.material) {
-          gsap.killTweensOf(ak.rollerMesh.material);
-          if (isClosed) {
-            ak.rollerMesh.material.emissive.setHex(0xffaa22);
-            ak.rollerMesh.material.emissiveIntensity = 1.5 * vel;
-            gsap.to(ak.rollerMesh.material, {
-              emissiveIntensity: 0.0,
-              duration: 0.16,
-              delay: holdDuration,
-              ease: 'power1.in'
-            });
-          } else {
-            ak.rollerMesh.material.emissiveIntensity = 0.0;
-          }
-        }
-      }
-    });
-
-    if (this.saxBody) {
-      gsap.killTweensOf(this.saxBody.position);
-      gsap.killTweensOf(this.saxBody.rotation);
-
-      gsap.to(this.saxBody.position, {
-        y: 0.012 * vel,
-        duration: 0.05,
-        ease: 'power2.out',
-        yoyo: true,
-        repeat: 1
-      });
-
-      gsap.to(this.saxBody.rotation, {
-        x: -0.024 * vel,
-        duration: 0.06,
-        ease: 'power2.out',
-        yoyo: true,
-        repeat: 1
-      });
-    }
-
-    const idleRing = this.shockwaveRings.find(r => r.material.opacity <= 0.05);
-    if (idleRing) {
-      idleRing.position.set(0, this.bellOpeningHeight, 0);
-      idleRing.scale.set(1, 1, 1);
-      idleRing.material.opacity = 0.38 * vel;
-
-      gsap.killTweensOf(idleRing.position);
-      gsap.killTweensOf(idleRing.scale);
-      gsap.killTweensOf(idleRing.material);
-
-      gsap.to(idleRing.position, {
-        y: this.bellOpeningHeight + 0.50,
-        duration: 0.58,
-        ease: 'power1.out'
-      });
-      gsap.to(idleRing.scale, {
-        x: 2.8,
-        y: 2.8,
-        z: 2.8,
-        duration: 0.58,
-        ease: 'power1.out'
-      });
-      gsap.to(idleRing.material, {
-        opacity: 0,
-        duration: 0.58,
-        ease: 'power2.in'
-      });
-    }
+  onNoteOn(pitch, velocity = 0.8, time, track, duration) {
+    super.onNoteOn(pitch, velocity, time, track, duration);
+    this.airIntake.start(velocity);
+    this.waves.emit(this.airIntake.velocity);
   }
 
-  onNoteOff(midiPitch, force = false) {
-    if (this.airIntake) {
-      this.airIntake.stop();
-    }
-    if (this.octaveKey) {
-      gsap.to(this.octaveKey.rotation, {
-        x: 0,
-        duration: 0.10,
-        ease: 'power1.out'
-      });
-    }
-    this.keyPads.forEach(k => {
-      gsap.to(k.group.rotation, {
-        y: k.restAngle,
-        duration: 0.10,
-        ease: 'power1.out'
-      });
-      if (k.pearlMesh && k.pearlMesh.material) {
-        gsap.to(k.pearlMesh.material, {
-          emissiveIntensity: 0.0,
-          duration: 0.12,
-          ease: 'power1.out'
-        });
-      }
-    });
-    this.auxKeys.forEach(ak => {
-      if (ak.isLowerBodyKey) {
-        gsap.to(ak.group.position, {
-          x: ak.baseX,
-          duration: 0.10,
-          ease: 'power1.out'
-        });
-        if (ak.spatulaGroup) {
-          gsap.to(ak.spatulaGroup.rotation, {
-            y: 0,
-            duration: 0.10,
-            ease: 'power1.out'
-          });
-        }
-        if (ak.rollerMesh && ak.rollerMesh.material) {
-          gsap.to(ak.rollerMesh.material, {
-            emissiveIntensity: 0.0,
-            duration: 0.10,
-            ease: 'power1.out'
-          });
-        }
-      } else if (ak.isBellKey) {
-        gsap.to(ak.group.position, {
-          x: ak.baseX,
-          duration: 0.10,
-          ease: 'power1.out'
-        });
-      }
-    });
+  onNoteOff(pitch, force, track) {
+    super.onNoteOff(pitch, force, track);
+    const player = this.players[0];
+    if (player.note) this.airIntake.start(player.note.velocity);
+    else if (!player.hold && !player.attack) this.airIntake.stop();
   }
 
-  update(delta) {
-    if (this.airIntake) {
-      this.airIntake.update(delta);
+  reset() {
+    this.notes.length = 0;
+    const player = this.players[0];
+    player.note = player.pulse = null;
+    player.attack = false;
+    player.hold = this.pressure = this.accent = 0;
+    this.waves.reset();
+    this.airIntake.stop(true);
+    this._pose(null, 1);
+  }
+
+  _pose(note, amount) {
+    const move = (from, to) => THREE.MathUtils.lerp(from, to, amount);
+    this.octaveKey.rotation.x = move(this.octaveKey.rotation.x, note?.octave ? 0.11 : 0);
+    for (const k of this.keyPads) {
+      const down = note?.[k.id];
+      k.group.rotation.y = move(k.group.rotation.y, down ? k.pressedAngle : k.restAngle);
+      const pearl = k.pearlMesh.material;
+      pearl.emissiveIntensity = move(pearl.emissiveIntensity, down ? 0.82 * note.velocity : 0);
     }
-    if (this.saxBody) {
-      this.saxBody.rotation.y = Math.sin(Date.now() * 0.0016) * 0.010;
+    for (const k of this.auxKeys) {
+      const down = !!note?.[k.id];
+      if (k.isBellKey || k.isLowerBodyKey) {
+        k.group.position.x = move(k.group.position.x, k.baseX - (down ? 0.004 : 0));
+        if (k.spatulaGroup) k.spatulaGroup.rotation.y = move(k.spatulaGroup.rotation.y, down ? -0.28 : 0);
+      } else {
+        k.group.rotation.y = move(k.group.rotation.y, down ? -0.32 : 0);
+      }
     }
+    const lift = this.pressure * 0.022 + this.accent * 0.013;
+    const sway = Math.sin(this.time * 1.43);
+    this.saxBody.position.set(0, 0.014 * sway + lift, 0.4 * lift);
+    this.saxBody.rotation.set(-0.19 - lift, -1.04 + 0.028 * Math.sin(this.time * 0.92),
+      -0.055 + 0.012 * sway - lift, 'YXZ');
+  }
+
+  update(dt) {
+    this.time += dt;
+    const player = this.players[0];
+    if (player.attack) {
+      this.accent = player.pulse.velocity;
+      player.hold = 0.055;
+      player.attack = false;
+    }
+    const note = player.note || (player.hold > 0 ? player.pulse : null);
+    player.hold = Math.max(0, player.hold - dt);
+    this.pressure = THREE.MathUtils.damp(this.pressure, note?.velocity ?? 0, 14, dt);
+    this.accent *= Math.exp(-8 * dt);
+    this._pose(note, 1 - Math.exp(-dt * (note ? 55 : 38)));
+    if (!player.note && !player.hold && this.airIntake.active) this.airIntake.stop();
+    this.airIntake.update(dt);
+    this.waves.update(dt);
   }
 }

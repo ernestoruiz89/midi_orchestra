@@ -1,4 +1,3 @@
-import { woodwindFamily } from '../audio/WoodwindParts.js';
 import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from '../audio/SoloParts.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -49,8 +48,6 @@ export class CameraController {
       banjo_closeup: { pos: new THREE.Vector3(1.75, 1.30, 2.65), target: new THREE.Vector3(1.95, 1.15, 1.25) },
       bass: { pos: new THREE.Vector3(-2.00, 1.35, 2.75), target: new THREE.Vector3(-2.00, 1.25, -0.10) },
       bass_closeup: { pos: new THREE.Vector3(-2.15, 1.25, 1.45), target: new THREE.Vector3(-2.05, 1.15, -0.10) },
-      sax: { pos: new THREE.Vector3(3.00, 1.40, 2.94), target: new THREE.Vector3(3.34, 1.20, 1.85) },
-      sax_closeup: { pos: new THREE.Vector3(3.10, 1.33, 2.64), target: new THREE.Vector3(3.35, 1.19, 1.84) },
       clarinet: { pos: new THREE.Vector3(3.55, 1.47, 3.19), target: new THREE.Vector3(2.35, 1.30, 2.20) },
       clarinet_closeup: { pos: new THREE.Vector3(3.18, 1.41, 2.85), target: new THREE.Vector3(2.38, 1.31, 2.22) },
       flute: { pos: new THREE.Vector3(1.60, 1.52, 3.05), target: new THREE.Vector3(1.60, 1.46, 1.80) },
@@ -107,7 +104,7 @@ export class CameraController {
     for (const kind of BOWED_SOLOS) this._bowedPresets(kind, local);
     for (const kind of BRASS_SOLOS) this._brassSoloPresets(kind, local);
     this._brassPresets(local);
-    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute']) this._windPresets(kind, local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -204,7 +201,7 @@ export class CameraController {
     const soloRow = name === 'overview' && this.soloRow;
     if (soloRow || (solo && !name.endsWith('_closeup'))) {
       const [width, height] = soloRow || {
-        oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
+        sax: [1.04, 1.48], oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
         piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12], panFlute: [2.24, 1.12],
         violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
         trumpet: [1.46, 0.64], trombone: [2.45, 0.98], tuba: [1.05, 1.59], frenchHorn: [1.46, 0.96]
@@ -311,7 +308,12 @@ export class CameraController {
   }
 
   _windPresets(name, local) {
-    const kind = woodwindFamily(name);
+    const kind = soloFamily(name);
+    if (kind === 'sax') {
+      this.presets[name] = { pos: local(-0.10, 0.42, 1.86), target: local(0, 0.038, 0.015) };
+      this.presets[name + '_closeup'] = { pos: local(-0.31, 0.36, 0.81), target: local(-0.083, -0.016, 0.06) };
+      return;
+    }
     if (kind === 'panFlute') {
       // Leave room for both ends of the rack to slide through the playing position.
       this.presets[name] = { pos: local(0.22, 0.58, 1.44), target: local(0, 0.07, -0.085) };
@@ -401,7 +403,7 @@ export class CameraController {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute'].includes(woodwindFamily(name))) {
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax'].includes(soloFamily(name))) {
       this._windPresets(name, localToWorld);
       return;
     }
@@ -633,19 +635,6 @@ export class CameraController {
 
     if (BOWED_SOLOS.includes(soloFamily(name))) {
       this._bowedPresets(name, localToWorld);
-      return;
-    }
-
-    if (name.startsWith('sax')) {
-      // 3/4 concert framing: bell flared on left, all primary keys (upper & lower stacks) and pinky spatulas visible on right
-      this.presets[name] = {
-        pos: localToWorld(0.75, 0.15, 0.95),
-        target: localToWorld(0.01, -0.05, 0.08)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.55, 0.08, 0.70),
-        target: localToWorld(0.02, -0.06, 0.06)
-      };
       return;
     }
 

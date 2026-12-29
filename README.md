@@ -35,6 +35,12 @@ Choose the specific instrument in **MIDI Track Mapping**. Existing Woodwinds ass
 
 With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models, independent releases, routing, cameras and playback alongside the string section.
 
+## Saxophone
+
+The four General MIDI saxophone programs (64–67, counting from zero) keep their own sounds and share a floating alto model. The first saxophone has a gold finish and the second has a nickel finish. Each MIDI channel has independent keys, breath, bell waves, camera and mixer controls. Tracks on the same channel share a player.
+
+With Vite running, use `node scripts/verify-saxophone.mjs` to check the fingerings, sustained and overlapping notes, channel routing, and desktop and portrait framing.
+
 ## Orchestral brass
 
 General MIDI Brass Section (program 61, counting from zero) creates a stage with three trumpets, two French horns, two trombones and a four-valve tuba. Choose **Brass** in **MIDI Track Mapping** to use it with another track. The mixer controls the section as a whole.

@@ -77,10 +77,7 @@ export const instrumentFactories = {
   doubleBass: scene => new DoubleBass3D(scene),
   trumpet: scene => new Trumpet3D(scene),
   frenchHorn: scene => new FrenchHorn3D(scene),
-  sax: (scene) => {
-    const instrument = new Saxophone3D(scene);
-    return instrument;
-  },
+  sax: scene => new Saxophone3D(scene),
   clarinet: (scene) => {
     const instrument = new Clarinet3D(scene);
     return instrument;
@@ -208,13 +205,7 @@ export const instrumentFactories = {
     return instrument;
   },
   trumpet_2: scene => new Trumpet3D(scene, 'nickel'),
-  sax_2: (scene) => {
-    const instrument = new Saxophone3D(scene);
-    instrument.group.position.set(3.85, 1.25, 2.35);
-    instrument.brassMaterial.color.setHex(0xc2c8d2); // Vintage Nickel Alto Sax
-    instrument.group.visible = false;
-    return instrument;
-  },
+  sax_2: scene => new Saxophone3D(scene, 'nickel'),
   violin_2: scene => new Violin3D(scene, true),
   cello_2: scene => new Cello3D(scene, true),
   doubleBass_2: scene => new DoubleBass3D(scene, true),
