@@ -24,7 +24,7 @@ export const GM_PROGRAM_MAP = {
   8: { sf: 'celesta', bus: 'xylophone' },
   9: { sf: 'glockenspiel', bus: 'xylophone' },
   10: { sf: 'music_box', bus: 'xylophone' },
-  11: { sf: 'vibraphone', bus: 'xylophone' },
+  11: { sf: 'vibraphone', bus: 'vibraphone' },
   12: { sf: 'marimba', bus: 'xylophone' },
   13: { sf: 'xylophone', bus: 'xylophone' },
   14: { sf: 'tubular_bells', bus: 'tubularBells' },
@@ -195,7 +195,7 @@ export class SoundEngine {
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
-      'cello_2', 'flute', 'flute_2', 'xylophone', 'xylophone_2', 'synth',
+      'cello_2', 'flute', 'flute_2', 'vibraphone', 'xylophone', 'xylophone_2', 'synth',
       'synth_2', 'synth_3', 'synth_4', 'frenchHorn', 'clarinet', 'cabasa',
       'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro',
       'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba',
@@ -562,7 +562,7 @@ export class SoundEngine {
 
   _buildInstrumentChannels(ctx) {
     const instrumentNames = [
-      'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'xylophone', 'synth',
+      'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'vibraphone', 'xylophone', 'synth',
       'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
       'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
       'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
@@ -601,6 +601,7 @@ export class SoundEngine {
       case 'synth': return -0.35;
       case 'drums': return 0.0;
       case 'xylophone': return 0.05;
+      case 'vibraphone': return -0.06;
       case 'tubularBells': return 0.25;
       case 'woodwinds': return 0.08;
       case 'flute': return 0.18;
@@ -1328,6 +1329,12 @@ export class SoundEngine {
       envelope: { attack: 0.001, decay: 1.2, sustain: 0.02, release: 0.8 }
     }).connect(this.channels.xylophone);
 
+    // Fallback when neither GM nor the sampled vibraphone is available.
+    this.synths.vibraphone = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'custom', partials: [1, 0.018, 0, 0.16, 0, 0, 0, 0, 0, 0.024] },
+      envelope: { attack: 0.002, decay: 2.8, sustain: 0.045, release: 0.24 }
+    }).connect(this.channels.vibraphone);
+
     // Tubular Bells / Chimes: Resonant bell harmonic model
     this.synths.tubularBells = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'sine' },
@@ -1463,6 +1470,7 @@ export class SoundEngine {
           cello: 'cello',
           flute: 'flute',
           xylophone: 'xylophone',
+          vibraphone: 'vibraphone',
           tubularBells: 'tubular_bells',
           synth: 'lead_1_square',
           harmonica: 'harmonica',
@@ -1865,6 +1873,7 @@ export class SoundEngine {
       if (this.synths.doubleBass) this.synths.doubleBass.releaseAll();
       if (this.synths.flute) this.synths.flute.releaseAll();
       if (this.synths.xylophone) this.synths.xylophone.releaseAll();
+      this.synths.vibraphone?.releaseAll();
       if (this.synths.tubularBells) this.synths.tubularBells.releaseAll();
       if (this.synths.frenchHorn) this.synths.frenchHorn.releaseAll();
       if (this.synths.trombone) this.synths.trombone.releaseAll();

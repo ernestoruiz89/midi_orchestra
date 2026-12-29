@@ -119,6 +119,7 @@ export class CameraController {
     this._stringsPresets(local);
     this._brassPresets(local);
     this._woodwindPresets(local);
+    this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
     this.autoRotate = false;
@@ -206,10 +207,14 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
+    // The lens sits between the rails. Pulling back would put it inside the case.
+    if (name === 'vibraphone_low') return { pos, target };
     const sections = name === 'overview' && this.sectionCount > 1;
-    if (name.startsWith('strings') || name.startsWith('brass') || name.startsWith('woodwinds') ||
+    const vibes = name.startsWith('vibraphone') || (name === 'overview' && this.soloVibraphone);
+    if (vibes || name.startsWith('strings') || name.startsWith('brass') || name.startsWith('woodwinds') ||
         (name === 'overview' && this.soloOrchestra) || sections) {
       const [width, height] = ({
+        vibraphone_overhead: [1.87, 1.03], vibraphone_closeup: [0.81, 0.46],
         woodwinds_closeup: [2.98, 0.67], woodwinds_side: [1.17, 1.64],
         woodwinds_low: [0.76, 1.11], woodwinds_sweep: [1.04, 1.54],
         woodwinds_neck: [0.223, 0.304], woodwinds_overhead: [1.0, 1.69],
@@ -217,7 +222,7 @@ export class CameraController {
         brass_low: [1.10, 1.47], brass_neck: [0.36, 0.275],
         strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
         strings_low: [1.32, 1.39], strings_neck: [0.42, 0.29]
-      })[name] || (sections ? [4.78 * this.sectionCount + 0.8, 3.5] : [5.32, 3.25]);
+      })[name] || (vibes ? [2.02, 1.32] : sections ? [4.78 * this.sectionCount + 0.8, 3.5] : [5.32, 3.25]);
       const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const clearHeight = Math.max(0.5, 1 - 258 / this.domElement.clientHeight);
       const distance = Math.max(width / (fov * this.viewportAspect), height / (fov * clearHeight));
@@ -271,6 +276,13 @@ export class CameraController {
     const sightLine = pos.clone().sub(target).multiplyScalar(distanceScale);
     pos.copy(target).add(sightLine);
     return { pos, target };
+  }
+
+  _vibraphonePresets(local) {
+    this.presets.vibraphone = { pos: local(-0.77, 1.54, 1.68), target: local(0, 0.60, 0.025) };
+    this.presets.vibraphone_overhead = { pos: local(0, 2.29, 0.48), target: local(0, 0.94, 0.115) };
+    this.presets.vibraphone_closeup = { pos: local(0.42, 1.36, 0.59), target: local(0, 0.975, 0.05) };
+    this.presets.vibraphone_low = { pos: local(-0.642, 0.903, -0.205), target: local(-0.305, 0.824, -0.114) };
   }
 
   _woodwindPresets(local) {
@@ -334,6 +346,10 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (name === 'vibraphone') {
+      this._vibraphonePresets(localToWorld);
+      return;
+    }
     if (name === 'woodwinds') {
       this._woodwindPresets(localToWorld);
       return;
@@ -847,6 +863,7 @@ export class CameraController {
     this.soloOrchestra = solo === 'strings' || solo === 'brass' || solo === 'woodwinds';
     this.soloChoir = solo === 'choir';
     this.soloHammond = solo === 'hammond';
+    this.soloVibraphone = solo === 'vibraphone';
     this.sectionCount = activeKeys.every(key => ['strings', 'woodwinds', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
@@ -877,6 +894,12 @@ export class CameraController {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.6, 1.98, center.z + 4.6),
         target: new THREE.Vector3(center.x, 1.435, center.z)
+      };
+    }
+    if (this.soloVibraphone) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x + 0.68, 1.72, center.z + 1.89),
+        target: new THREE.Vector3(center.x, 0.61, center.z - 0.08)
       };
     }
     if (this.soloHammond) {

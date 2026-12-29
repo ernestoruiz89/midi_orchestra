@@ -11,6 +11,14 @@ Web-based MIDI player with an interactive 3D orchestra. It turns MIDI tracks int
 - Internal Web Audio output or browser-available MIDI devices.
 - Search by title, artist, game, or composer and play results from eleven MIDI libraries.
 
+## Vibraphone
+
+General MIDI program 11 (counting from zero) selects the vibraphone. Choose **Vibraphone** in **MIDI Track Mapping** to assign it manually. All its tracks share four floating mallets and one fader while retaining their MIDI channels. Use **Mallets**, **Bar detail** and **Rotors** to inspect the action.
+
+The model has 37 aluminum bars from F3 to F6. The display shifts out-of-range notes by octaves without changing the sound. For chords with more than four distinct bars, the mallets strike the two outside notes and the two strongest inner notes. Every bar still responds. The pedal follows MIDI CC64 when present and note lengths otherwise.
+
+With Vite running, use `node scripts/verify-vibraphone.mjs` to check strikes, rolls, MIDI routing, playback and camera views.
+
 ## Orchestral woodwinds
 
 The **Woodwinds** stage holds a piccolo, concert flute, oboe, English horn, two clarinets and two bassoons. Select **Woodwinds** in **MIDI Track Mapping** or use an ensemble name such as **Maderas**. A reduction from a different instrument uses a flute sound. A single reduction plays in unison and divides chords across the stage.

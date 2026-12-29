@@ -26,6 +26,7 @@ import { Cello3D } from './Cello3D.js';
 import { DoubleBass3D } from './DoubleBass3D.js';
 import { Flute3D } from './Flute3D.js';
 import { Xylophone3D } from './Xylophone3D.js';
+import { Vibraphone3D } from './Vibraphone3D.js';
 import { Synth3D } from './Synth3D.js';
 import { Harp3D } from './Harp3D.js';
 import { Harmonica3D } from './Harmonica3D.js';
@@ -100,6 +101,7 @@ export const instrumentFactories = {
     const instrument = new Flute3D(scene);
     return instrument;
   },
+  vibraphone: scene => new Vibraphone3D(scene),
   xylophone: (scene) => {
     const instrument = new Xylophone3D(scene);
     instrument.group.rotation.y = Math.PI * 0.14;

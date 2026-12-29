@@ -212,6 +212,10 @@
     <button class="cam-btn" data-preset="doubleBass" title="Double Bass Close-up" data-i18n="camera.doubleBass" data-i18n-title="camera.doubleBassTitle">🎻 Contrabajo</button>
     <button class="cam-btn" data-preset="flute" title="Concert Flute Close-up" data-i18n="camera.flute" data-i18n-title="camera.fluteTitle">🪈 Flute</button>
     <button class="cam-btn" data-preset="recorder" title="Recorder Close-up" data-i18n="camera.recorder" data-i18n-title="camera.recorderTitle">🪈 Flauta Dulce</button>
+    <button class="cam-btn" data-preset="vibraphone" data-i18n="camera.vibraphone">Vibraphone</button>
+    <button class="cam-btn" data-preset="vibraphone_overhead" data-i18n="camera.vibesMallets">Mallets</button>
+    <button class="cam-btn" data-preset="vibraphone_closeup" data-i18n="camera.vibesBars">Bar detail</button>
+    <button class="cam-btn" data-preset="vibraphone_low" data-i18n="camera.vibesRotors">Rotors</button>
     <button class="cam-btn" data-preset="xylophone" title="Xylophone Close-up" data-i18n="camera.xylophone" data-i18n-title="camera.xylophoneTitle">🪵 Xylophone</button>
     <button class="cam-btn" data-preset="tubularBells" title="Tubular Bells Close-up" data-i18n="camera.tubularBells" data-i18n-title="camera.tubularBellsTitle">🔔 Tubular Bells</button>
     <button class="cam-btn" data-preset="cabasa" title="Cabasa Close-up" data-i18n="camera.cabasa" data-i18n-title="camera.cabasaTitle">🪇 Cabasa</button>
@@ -953,6 +957,19 @@
           </div>
           <div class="vu-meter"><div class="vu-fill" id="vu-mix-harp"></div></div>
           <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.66" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="vibraphone">
+          <div class="strip-header">
+            <span class="strip-icon">🥢</span>
+            <span class="strip-name" data-i18n="instruments.vibraphone">Vibraphone</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-vibraphone"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
           <div class="strip-buttons">
             <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
             <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>

@@ -207,6 +207,7 @@ export class SceneManager {
       drums: { width: 4.4, depth: 3.1, priority: 100 },
       synth: { width: 1.8, depth: 1.8, priority: 88 },
       xylophone: { width: 1.8, depth: 1.7, priority: 84 },
+      vibraphone: { width: 1.96, depth: 1.32, priority: 85 },
       acousticGuitar: { width: 3.5, depth: 1.8, priority: 74 },
       guitar: { width: 1.65, depth: 1.3, priority: 72 },
       bass: { width: 1.7, depth: 1.3, priority: 70 },
@@ -497,7 +498,7 @@ export class SceneManager {
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
-    const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan'].includes(activeKeys[0]);
+    const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan', 'vibraphone'].includes(activeKeys[0]);
     const sections = ['strings', 'woodwinds', 'brass', 'choir'].filter(key => activeKeys.includes(key));
     const centerStage = soloKeyboard || sections.length === activeKeys.length;
     const pianoInst = this.allInstruments['piano'];
@@ -706,7 +707,7 @@ export class SceneManager {
     };
 
     const melodicUnits = remaining.filter(unit => !percussionFamilies.includes(unit.family));
-    const keyboards = melodicUnits.filter(unit => ['piano', 'hammond', 'synth', 'xylophone', 'accordion'].includes(unit.family));
+    const keyboards = melodicUnits.filter(unit => ['piano', 'hammond', 'synth', 'xylophone', 'vibraphone', 'accordion'].includes(unit.family));
     const strings = melodicUnits.filter(unit => ['violin', 'cello', 'doubleBass', 'harp'].includes(unit.family));
     const electricGuitars = melodicUnits.filter(unit => unit.family === 'guitar');
     const acousticGuitars = melodicUnits.filter(unit => unit.family === 'acousticGuitar');
@@ -1326,6 +1327,7 @@ export class SceneManager {
       cello: 'cello',
       flute: 'flute',
       xylophone: 'drum',
+      vibraphone: 'drum',
       tubularBells: 'drum',
       synth: 'piano',
       cabasa: 'drum',
@@ -1448,6 +1450,7 @@ export class SceneManager {
       const instObj = this.allInstruments[key];
       if (instObj && instObj.group?.visible && typeof instObj.update === 'function') {
         if (key === 'choir') instObj.update(delta, transport?.karaokeFrame);
+        else if (key === 'vibraphone') instObj.update(delta, transport);
         else instObj.update(delta);
       }
     }

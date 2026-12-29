@@ -387,7 +387,7 @@ export class Stage {
     const spotMap = {
       piano_spot: ['piano', 'hammond', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
-      drum_spot: ['drums', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
+      drum_spot: ['drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
       guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin'],
@@ -472,7 +472,7 @@ export class Stage {
     const spotFamilies = {
       piano_spot: ['piano', 'hammond', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
-      drum_spot: ['drums', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
+      drum_spot: ['drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
       guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin'],
@@ -610,6 +610,9 @@ export class Stage {
       : null;
     this.spotlights.forEach((spot, i) => {
       if (!spot.assigned) return;
+      // A part may enter after a long rest. Even at zero intensity WebGL
+      // requires a depth texture for its shadow sampler on the first frame.
+      if (spot.light.castShadow && !spot.light.shadow.map) spot.light.shadow.needsUpdate = true;
       spot.notePulse *= pulseDecay;
       if (spot.steady) {
         // Steady stage illumination must not follow note envelopes or show cues.

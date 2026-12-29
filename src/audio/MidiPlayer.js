@@ -57,8 +57,8 @@ function assignTrackInstances(tracks, pianoLayout) {
   for (const track of tracks) {
     const { instrument, programNumber } = track;
     const mixerIndex = counts.get(instrument) ?? 0;
-    // Sections and organ divisions share a mixer strip. Keep their MIDI channels.
-    if (instrument !== 'drums' && !SUSTAINED.has(instrument)) counts.set(instrument, mixerIndex + 1);
+    // Parts sharing one instrument can retain their own MIDI channels.
+    if (instrument !== 'drums' && instrument !== 'vibraphone' && !SUSTAINED.has(instrument)) counts.set(instrument, mixerIndex + 1);
     track.mixerId = instanceName(instrument, mixerIndex);
 
     let index = instrument === 'tambourine' ? 0 : mixerIndex;
@@ -96,6 +96,7 @@ export const DEFAULT_GM_PROGRAMS = {
   violin: 40,
   cello: 42,
   flute: 73,
+  vibraphone: 11,
   xylophone: 13,
   tubularBells: 14,
   synth: 80,
@@ -124,7 +125,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 0-7: Piano
   0: 'piano', 1: 'piano', 2: 'piano', 3: 'piano', 4: 'piano', 5: 'piano', 6: 'piano', 7: 'piano',
   // 8-15: Chromatic Percussion
-  8: 'xylophone', 9: 'xylophone', 10: 'xylophone', 11: 'xylophone', 12: 'xylophone', 13: 'xylophone', 14: 'tubularBells', 15: 'xylophone',
+  8: 'xylophone', 9: 'xylophone', 10: 'xylophone', 11: 'vibraphone', 12: 'xylophone', 13: 'xylophone', 14: 'tubularBells', 15: 'xylophone',
   // 16-23: Organ, Accordion & Harmonica
   16: 'hammond', 17: 'hammond', 18: 'hammond', 19: 'pipeOrgan', 20: 'piano', 21: 'accordion', 22: 'harmonica', 23: 'accordion',
   // 24-31: Guitar
@@ -159,7 +160,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 
 const VALID_3D_INSTRUMENTS = new Set([
   'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
-  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
+  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
 
@@ -242,6 +243,7 @@ export class MidiPlayer {
       violin: 0,
       cello: 0,
       flute: 0,
+      vibraphone: 0,
       xylophone: 0,
       tubularBells: 0,
       synth: 0,
@@ -370,7 +372,7 @@ export class MidiPlayer {
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
-        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings', 'brass', 'woodwinds'].includes(detectedInstrument) && program === 0)
+        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings', 'brass', 'woodwinds', 'vibraphone'].includes(detectedInstrument) && program === 0)
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
@@ -465,7 +467,7 @@ export class MidiPlayer {
     // A studio track can supply its GM program separately from the keyboard family.
     if (track.instrument === 'woodwinds') return 'woodwinds';
     const model = GM_PROGRAM_TO_INSTRUMENT[track.programNumber];
-    if (SUSTAINED.has(model) || isWoodwindProgram(track.programNumber)) return model;
+    if (SUSTAINED.has(model) || model === 'vibraphone' || isWoodwindProgram(track.programNumber)) return model;
 
     // 2. Direct valid string instrument (e.g. from studio DemoSongs)
     if (typeof track.instrument === 'string' && VALID_3D_INSTRUMENTS.has(track.instrument)) {
@@ -484,6 +486,7 @@ export class MidiPlayer {
 
     // 4. High-Precision Track Name Inspection (Arranger Intent for Program 0 or unassigned tracks)
     const label = trackName.replaceAll('_', ' ');
+    if (/\b(?:vibra(?:phones?)?|vibr[aá]fonos?|vibrafon[oi]?|vibes?)\b/i.test(label)) return 'vibraphone';
     if (isWoodwindSection(label)) return 'woodwinds';
     const wind = woodwindProgram(label || track.instrument?.name);
     if (wind !== null) return GM_PROGRAM_TO_INSTRUMENT[wind];
@@ -643,7 +646,7 @@ export class MidiPlayer {
     }
 
     // L. Xylophone / Chromatic Mallets:
-    if (/\b(xylo(phone)?|xil[oó]fono|marimba|vibra(phone)?|glockenspiel|glock|bells?|campanas?|celesta|dulcimer|chimes?|steel\s*drums?)\b/i.test(trackName)) {
+    if (/\b(xylo(phone)?|xil[oó]fono|marimba|glockenspiel|glock|bells?|campanas?|celesta|dulcimer|chimes?|steel\s*drums?)\b/i.test(trackName)) {
       return 'xylophone';
     }
 
@@ -715,6 +718,7 @@ export class MidiPlayer {
       return 'synth';
     }
     if (instFamily.includes('chromatic') || instFamily.includes('mallet')) {
+      if (instName.includes('vibraphone')) return 'vibraphone';
       if (instName.includes('tubular') || instName.includes('chime')) return 'tubularBells';
       return 'xylophone';
     }

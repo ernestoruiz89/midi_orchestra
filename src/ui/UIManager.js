@@ -471,7 +471,7 @@ export class UIManager {
         const allInsts = [
           'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
-          'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
+          'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
           'harp', 'harmonica', 'accordion', 'recorder', 'clap'
         ];
@@ -1022,6 +1022,7 @@ export class UIManager {
       { id: 'flute', label: isEs ? '🪈 Flauta Travesera' : '🪈 Concert Flute' },
       { id: 'recorder', label: isEs ? '🪈 Flauta Dulce Barroca' : '🪈 Baroque Recorder' },
       { id: 'xylophone', label: isEs ? '🪵 Xilófono / Marimba' : '🪵 Xylophone / Marimba' },
+      { id: 'vibraphone', label: i18n.t('camera.vibraphone') },
       { id: 'tubularBells', label: isEs ? '🔔 Campanas Tubulares' : '🔔 Tubular Bells' },
       { id: 'synth', label: isEs ? '🎹 Sintetizador Workstation' : '🎹 Synthesizer Workstation' },
       { id: 'cabasa', label: isEs ? '🪇 Cabasa / Percusión Latina' : '🪇 Cabasa / Latin Percussion' },
@@ -1300,7 +1301,7 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const ensemble = preset.match(/^(hammond|pipeOrgan|choir|strings|brass|woodwinds)(?=_|$)/)?.[0];
+      const ensemble = preset.match(/^(hammond|pipeOrgan|choir|strings|brass|woodwinds|vibraphone)(?=_|$)/)?.[0];
       if (ensemble && !this.sceneManager.allInstruments[ensemble]) {
         this._selectCameraPreset('overview');
       } else if (piano && !this.sceneManager.allInstruments[piano]) {
@@ -1349,6 +1350,7 @@ export class UIManager {
       this.sceneManager.allInstruments.strings?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.brass?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.woodwinds?.setTracks(this.midiPlayer.trackInfos);
+      this.sceneManager.allInstruments.vibraphone?.setScore(this.midiPlayer.events);
       this.sceneManager.allInstruments.choir?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.hammond?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.pipeOrgan?.setTracks(this.midiPlayer.trackInfos);
@@ -1377,6 +1379,7 @@ export class UIManager {
           (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan')) ||
           (preset.startsWith('hammond_') && activeSet.has('hammond')) ||
           (preset.startsWith('woodwinds_') && activeSet.has('woodwinds')) ||
+          (preset.startsWith('vibraphone_') && activeSet.has('vibraphone')) ||
           (preset.startsWith('brass_') && activeSet.has('brass')) ||
           (preset.startsWith('strings_') && activeSet.has('strings')) ||
           (preset.startsWith('choir_') && activeSet.has('choir'));
