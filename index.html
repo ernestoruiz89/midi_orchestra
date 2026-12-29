@@ -181,13 +181,10 @@
     <button class="cam-btn" data-preset="brass_sweep" data-i18n="camera.brassHorns">French horns</button>
     <button class="cam-btn" data-preset="brass_low" data-i18n="camera.brassLow">Tuba</button>
     <button class="cam-btn" data-preset="brass_neck" data-i18n="camera.brassValves">Valve detail</button>
-    <button class="cam-btn" data-preset="woodwinds" data-i18n="camera.woodwinds">🪈 Woodwinds</button>
-    <button class="cam-btn" data-preset="woodwinds_closeup" data-i18n="camera.windsFlutes">Piccolo &amp; flute</button>
-    <button class="cam-btn" data-preset="woodwinds_side" data-i18n="camera.windsOboe">Oboe</button>
-    <button class="cam-btn" data-preset="woodwinds_overhead" data-i18n="camera.windsCor">English horn</button>
-    <button class="cam-btn" data-preset="woodwinds_sweep" data-i18n="camera.windsClarinets">Clarinets</button>
-    <button class="cam-btn" data-preset="woodwinds_low" data-i18n="camera.windsBassoons">Bassoons</button>
-    <button class="cam-btn" data-preset="woodwinds_neck" data-i18n="camera.windsKeys">Key detail</button>
+    <button class="cam-btn" data-preset="oboe" data-i18n="camera.oboe">Oboe</button>
+    <button class="cam-btn" data-preset="englishHorn" data-i18n="camera.englishHorn">English horn</button>
+    <button class="cam-btn" data-preset="bassoon" data-i18n="camera.bassoon">Bassoon</button>
+    <button class="cam-btn" data-preset="piccolo" data-i18n="camera.piccolo">Piccolo</button>
     <button class="cam-btn" data-preset="choir" data-i18n="camera.choir">🎶 Choir</button>
     <button class="cam-btn" data-preset="choir_closeup" data-i18n="camera.choirHigh">Sopranos &amp; altos</button>
     <button class="cam-btn" data-preset="choir_low" data-i18n="camera.choirLow">Tenors &amp; basses</button>
@@ -463,13 +460,52 @@
           </div>
         </div>
 
-        <div class="mixer-strip" data-inst="woodwinds">
+        <div class="mixer-strip" data-inst="oboe">
           <div class="strip-header">
             <span class="strip-icon">🪈</span>
-            <span class="strip-name" data-i18n="instruments.woodwinds">Woodwind section</span>
+            <span class="strip-name" data-i18n="instruments.oboe">Oboe</span>
           </div>
-          <div class="vu-meter"><div class="vu-fill" id="vu-mix-woodwinds"></div></div>
-          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="0.9" />
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-oboe"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="englishHorn">
+          <div class="strip-header">
+            <span class="strip-icon">🪈</span>
+            <span class="strip-name" data-i18n="instruments.englishHorn">English horn</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-englishHorn"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="bassoon">
+          <div class="strip-header">
+            <span class="strip-icon">🪈</span>
+            <span class="strip-name" data-i18n="instruments.bassoon">Bassoon</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-bassoon"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="piccolo">
+          <div class="strip-header">
+            <span class="strip-icon">🪈</span>
+            <span class="strip-name" data-i18n="instruments.piccolo">Piccolo</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-piccolo"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
           <div class="strip-buttons">
             <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
             <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>

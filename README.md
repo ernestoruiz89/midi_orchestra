@@ -19,15 +19,13 @@ The model has 37 aluminum bars from F3 to F6. The display shifts out-of-range no
 
 With Vite running, use `node scripts/verify-vibraphone.mjs` to check strikes, rolls, MIDI routing, playback and camera views.
 
-## Orchestral woodwinds
+## Independent woodwinds
 
-The **Woodwinds** stage holds a piccolo, concert flute, oboe, English horn, two clarinets and two bassoons. Select **Woodwinds** in **MIDI Track Mapping** or use an ensemble name such as **Maderas**. A reduction from a different instrument uses a flute sound. A single reduction plays in unison and divides chords across the stage.
+General MIDI programs 68–73 (counting from zero) select the oboe, English horn, bassoon, clarinet, piccolo and concert flute respectively. Each instrument has its own camera, mixer and visibility during rests. Multiple tracks for the same instrument on the same MIDI channel share a model. Separate channels get their own numbered controls.
 
-GM oboe, English horn, bassoon and piccolo (68–70 and 72, counting from zero) animate their own desks. Flute and clarinet (73 and 71) automatically join when there are multiple woodwind tracks. A lone flute or clarinet keeps its solo view. Explicit solo assignments take priority. The combined mixer strip preserves each MIDI part's channel and program.
+Choose the specific instrument in **MIDI Track Mapping**. Existing Woodwinds assignments retain the original woodwind program when available. Each formerly grouped part inherits the saved volume, mute and solo settings. Without a program or recognizable instrument name, a generic woodwind part defaults to flute.
 
-Use **Clarinet I**, **Clarinet II**, **Fagot I** and **Fagot II** to assign independent players. Unnumbered pairs are ordered by mean pitch. **Key detail** shows the moving pads. The animation approximates fingerings and register changes, folding extreme pitches by octaves for display only.
-
-With Vite running, use `node scripts/verify-woodwinds.mjs` to check key movement, independent releases, program routing, transport controls and the four stages together.
+With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models, independent releases, routing, cameras and playback alongside the string section.
 
 ## Orchestral brass
 

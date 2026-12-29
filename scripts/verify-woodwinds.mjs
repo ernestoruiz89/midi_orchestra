@@ -3,92 +3,74 @@ import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import * as THREE from 'three';
 import midi from '@tonejs/midi';
-import { WoodwindSection3D } from '../src/scene/WoodwindSection3D.js';
+import { Woodwind3D } from '../src/scene/Woodwind3D.js';
 import { GM_PROGRAM_TO_INSTRUMENT, MidiPlayer } from '../src/audio/MidiPlayer.js';
+import { songPresetKey } from '../src/audio/SongPresets.js';
 
+const names = ['Flautín', 'Flauta', 'Oboe', 'Clarinete I', 'Clarinete II', 'Corno inglés', 'Fagot I', 'Fagot II'];
 const programs = [72, 73, 68, 71, 71, 69, 70, 70];
-const names = ['Piccolo', 'Flute', 'Oboe', 'Clarinet I', 'Clarinet II', 'English horn', 'Bassoon I', 'Bassoon II'];
+const ids = ['piccolo', 'flute', 'oboe', 'clarinet', 'clarinet_2', 'englishHorn', 'bassoon', 'bassoon_2'];
 const notes = [79, 74, 69, 62, 62, 58, 48, 41];
-const winds = new WoodwindSection3D(new THREE.Scene());
-const desks = winds.players;
-const pose = frames => { for (let i = 0; i < frames; i++) winds.update(1 / 60); };
-assert.ok(winds.group.getObjectByName('woodwinds-stage'));
-assert.deepEqual(desks.map(d => d.kind),
-  ['piccolo', 'flute', 'oboe', 'clarinet', 'clarinet', 'englishHorn', 'bassoon', 'bassoon']);
-assert.deepEqual([67, 68, 69, 70, 71, 72, 73, 74, 75].map(n => GM_PROGRAM_TO_INSTRUMENT[n]),
-  ['sax', 'woodwinds', 'woodwinds', 'woodwinds', 'clarinet', 'woodwinds', 'flute', 'recorder', 'flute']);
-assert.equal(desks[3].keys[0].pivot.children[0].geometry, desks[4].keys[0].pivot.children[0].geometry);
-assert.notEqual(desks[3].keys[0].pivot, desks[4].keys[0].pivot);
+const player = new MidiPlayer({});
+const part = (name, channel, number = 0, time = 0) => ({
+  name, channel, instrument: { number }, notes: [{ midi: 68 - channel, time, duration: 1, velocity: 0.7 }]
+});
+const semantic = ['oboe', 'englishHorn', 'bassoon', 'clarinet', 'piccolo', 'flute'];
+for (const [i, kind] of semantic.entries()) {
+  assert.equal(GM_PROGRAM_TO_INSTRUMENT[68 + i], kind);
+  player._processTracks({ tracks: [part('Woodwinds', 0, 68 + i)] });
+  assert.deepEqual(player.getActiveInstruments(), [kind]);
+  assert.equal(player.trackInfos[0].programNumber, 68 + i);
+}
+player._processTracks({ tracks: names.map((name, i) => part(name, i)) });
+assert.deepEqual(player.getActiveInstruments(), ids);
+assert.deepEqual(player.trackInfos.map(t => t.programNumber), programs);
+assert.deepEqual(player.trackInfos.map(t => t.mixerId), ids);
+player._processTracks({ tracks: [part('Oboe', 0, 68), part('Split', 0, 68), part('Flute', 3, 73, 12)] });
+assert.deepEqual(player.getActiveInstruments(), ['oboe', 'flute']);
+assert.deepEqual(player.getVisibleInstruments(0.1), ['oboe']);
+assert.deepEqual(player.getVisibleInstruments(12), ['flute']);
+player._processTracks({ tracks: [part('Fagot', 9, 70), part('Recorder', 0, 74), part('Horn', 1, 60)] });
+assert.deepEqual(player.getActiveInstruments(), ['drums', 'recorder', 'frenchHorn']);
+player.trackInstrumentOverrides = { 0: 'woodwinds', 1: 'woodwinds', 2: 'woodwinds' };
+player._processTracks({ tracks: [part('Maderas', 0, 69), part('Maderas', 1), part('Oboe', 2)] });
+assert.deepEqual(player.getActiveInstruments(), ['englishHorn', 'flute', 'oboe']);
 
-const tracks = names.map((name, index) => ({ name, index, instrument: 'woodwinds', programNumber: programs[index] }));
-winds.setTracks(tracks);
-const boxes = [];
-for (const [i, desk] of desks.entries()) {
-  const box = new THREE.Box3().setFromObject(desk.root, true);
-  assert.ok(box.min.y > 0.22 && box.max.y < 2.8);
-  assert.ok(boxes.every(other => !box.intersectsBox(other)), 'separate floating bodies: ' + desk.kind);
-  boxes.push(box);
-  assert.ok(desk.keys.length >= 14);
-  const rest = desk.keys.map(k => k.pivot.rotation.y);
+for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon']) {
+  const scene = new THREE.Scene();
+  const wind = new Woodwind3D(scene, kind);
+  assert.equal(scene.children.length, 1);
+  assert.equal(wind.group.children.length, 1);
+  assert.ok(new THREE.Box3().setFromObject(wind.group, true).min.y > 0.22);
+  assert.ok(wind.keys.length >= 14);
+  const rest = wind.keys.map(k => k.pivot.rotation.y);
   const patterns = new Set();
   for (const pitch of [45, 52, 58, 60, 62, 64, 68, 69, 73, 77, 79, 82]) {
-    winds.onNoteOn(pitch, 0.77, 0, i, 2);
-    assert.deepEqual(desks.filter(d => d.note).map(d => d.seat), [i]);
-    const mask = desk.note.mask;
+    wind.onNoteOn(pitch, 0.77, 0, 0, 2);
+    const { mask } = wind.note;
     patterns.add(mask);
-    pose(18);
-    for (const [j, key] of desk.keys.entries()) {
+    for (let f = 0; f < 18; f++) wind.update(1 / 60);
+    for (const [j, key] of wind.keys.entries()) {
       const down = Boolean(mask & (1 << key.index));
       assert.equal(Math.abs(key.pivot.rotation.y - rest[j]) > 0.03, down);
-      assert.equal(key.pivot.children.length, 1);
       if (key.touch) assert.equal(Math.abs(key.touch.rotation.x) > 0.1, down);
     }
-    winds.onNoteOff(pitch, false, i);
-    pose(24);
-    assert.ok(desk.keys.every((key, j) => Math.abs(key.pivot.rotation.y - rest[j]) < 1e-5));
+    wind.onNoteOff(pitch, false, 0);
+    for (let f = 0; f < 24; f++) wind.update(1 / 60);
+    assert.ok(wind.keys.every((key, j) => Math.abs(key.pivot.rotation.y - rest[j]) < 1e-5));
   }
-  assert.ok(patterns.size >= 6, 'pitch-dependent keys: ' + desk.kind);
+  assert.ok(patterns.size >= 6, 'pitch-dependent keys: ' + kind);
+  wind.onNoteOn(62, 0.8, 0, 2, 0.008);
+  wind.onNoteOff(62, false, 2);
+  wind.update(1 / 60);
+  assert.ok(wind.keys.some(k => k.travel > 0));
+  wind.onNoteOn(58, 0.7, 1, 0, 1);
+  wind.onNoteOn(58, 0.8, 1, 1, 2);
+  wind.onNoteOff(58, false, 0);
+  assert.equal(wind.note.track, 1);
+  wind.reset();
+  assert.ok(!wind.note && wind.keys.every(k => k.travel === 0));
 }
-
-// A rapid attack and release within one display frame still moves the pads.
-winds.onNoteOn(62, 0.8, 0, 2, 0.008);
-winds.onNoteOff(62, false, 2);
-pose(1);
-assert.ok(desks[2].keys.some(k => k.travel > 0));
-winds.reset();
-assert.ok(desks.every(d => d.keys.every(k => k.travel === 0)));
-winds.setTracks([{ index: 0, name: 'Maderas', instrument: 'woodwinds', windSection: true }]);
-winds.onNoteOn(72, 0.6, 0, 0, 2);
-assert.ok(desks.every(d => d.note?.pitch === 72));
-winds.onNoteOn(42, 0.6, 0, 0, 2);
-assert.deepEqual(desks.map(d => d.note.pitch), [72, 72, 72, 72, 42, 42, 42, 42]);
-winds.reset();
-winds.setTracks([{ index: 0, name: 'Bassoons', instrument: 'woodwinds', programNumber: 70 }]);
-winds.onNoteOn(41, 0.6, 0, 0, 2);
-winds.onNoteOn(57, 0.6, 0, 0, 2);
-assert.deepEqual(desks.slice(6).map(d => d.note.pitch), [57, 41]);
-winds.reset();
-
-const player = new MidiPlayer({});
-const part = (name, channel, number = 0) => ({
-  name, channel, instrument: { number }, notes: [{ midi: 68 - channel, time: 0, duration: 8, velocity: 0.7 }]
-});
-for (const label of ['Maderas', 'Vientos de madera', 'Viento-madera', 'Woodwinds']) {
-  player._processTracks({ tracks: [part(label, 0)] });
-  assert.deepEqual(player.getActiveInstruments(), ['woodwinds']);
-  winds.setTracks(player.trackInfos);
-  assert.deepEqual(winds.seats.get(0), [0, 1, 2, 3, 4, 5, 6, 7]);
-}
-player._processTracks({ tracks: ['Flautín', 'Flauta', 'Oboe', 'Clarinete I', 'Clarinete II',
-  'Corno inglés', 'Fagot I', 'Fagot II'].map((name, i) => part(name, i)) });
-assert.deepEqual(player.trackInfos.map(t => t.programNumber), programs);
-assert.deepEqual(player.getActiveInstruments(), ['woodwinds']);
-for (const [number, model] of [[71, 'clarinet'], [73, 'flute'], [74, 'recorder'], [60, 'frenchHorn']]) {
-  player._processTracks({ tracks: [part('Part', 0, number)] });
-  assert.deepEqual(player.getActiveInstruments(), [model]);
-}
-player._processTracks({ tracks: [part('Oboe', 9, 68), part('Pan flute', 1, 75)] });
-assert.deepEqual(player.getActiveInstruments(), ['drums', 'flute']);
 
 // Same pitch on two clarinet tracks, but only the first releases at one second.
 const score = new midi.Midi();
@@ -108,19 +90,51 @@ try {
   await page.setViewport({ width: 1280, height: 720 });
   await page.goto(process.env.TEST_URL || 'http://localhost:5173/', { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => window.app?.midiPlayer.duration > 0);
-  await page.evaluate(bytes => app.midiPlayer.loadMidiData(new Uint8Array(bytes).buffer, 'Desks.mid'), [...score.toArray()]);
+  for (const [i, kind] of semantic.entries()) {
+    assert.deepEqual(await page.evaluate(program => {
+      const { midiPlayer: p, sceneManager: s } = app;
+      p.stop();
+      p._processTracks({ tracks: [{ name: 'Woodwinds', channel: 0, instrument: { number: program },
+        notes: [{ midi: 65, time: 0, duration: 8, velocity: 0.8 }] }] });
+      p._emitVisibleInstruments(0, true);
+      s.cameraController.setPreset('overview', 0);
+      s.renderer.render(s.scene, s.camera);
+      const visible = (sel, field) => [...document.querySelectorAll(sel)]
+        .filter(el => el.style.display !== 'none').map(el => el.dataset[field]);
+      return [Object.keys(s.allInstruments), visible('.cam-btn[data-preset]', 'preset'),
+        visible('.mixer-strip', 'inst'), !!s.scene.getObjectByName('woodwinds-stage'), s.renderer.getContext().getError()];
+    }, 68 + i), [[kind], ['overview', kind], [kind], false, 0]);
+  }
+
+  // Old songs used a shared fader. Manual flute assignments had their own.
+  assert.deepEqual(await page.evaluate(async (bytes, key) => {
+    const { midiPlayer: p, soundEngine: audio } = app;
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, instruments: { 0: 'woodwinds', 1: 'flute' },
+      mixer: { volumes: { woodwinds: 0.42, flute: 0.75 }, muted: { woodwinds: true }, solo: { woodwinds: true } }
+    }));
+    await p.loadMidiData(new Uint8Array(bytes).buffer, 'Legacy.mid');
+    const result = p.trackInfos.map(({ mixerId: id }) => [audio.volumes[id], audio.muted[id], audio.solo[id]]);
+    audio.setInstrumentVolume('bassoon_2', 0.95);
+    p.saveSongPreset();
+    await p.loadMidiData(new Uint8Array(bytes).buffer, 'Legacy.mid');
+    return [result, p.trackInstrumentOverrides[0], audio.volumes.bassoon, audio.volumes.bassoon_2];
+  }, [...score.toArray()], songPresetKey('Legacy.mid')),
+  [ids.map(id => id === 'flute' ? [0.75, false, false] : [0.42, true, true]), 'piccolo', 0.42, 0.95]);
+
+  await page.evaluate(bytes => app.midiPlayer.loadMidiData(new Uint8Array(bytes).buffer, 'Winds.mid'), [...score.toArray()]);
   assert.deepEqual(await page.evaluate(() => {
     const { midiPlayer: p, sceneManager: s } = app;
-    const section = s.allInstruments.woodwinds;
-    const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.style.display !== 'none').length;
-    const cameras = visible('[data-preset^="woodwinds"]');
-    const strips = visible('.mixer-strip[data-inst="woodwinds"]');
+    const sorted = selector => [...document.querySelectorAll(selector)].filter(el => el.style.display !== 'none')
+      .map(el => el.dataset.inst || el.dataset.preset).sort();
+    const models = Object.values(s.allInstruments);
+    const separate = new Set(models.map(m => m.group.position.x)).size;
     p._processEventsWindow(-0.01, 1.1, { audio: false });
-    const sounding = section.players.map(d => d.note?.pitch ?? null);
+    const bassoons = [s.allInstruments.bassoon.note.pitch, s.allInstruments.bassoon_2.note.pitch];
     p.stop();
-    return [p.getActiveInstruments(), cameras, strips, sounding, section.players.every(d => d.keys.every(v => v.travel === 0) && !d.note)
-      && section.group.rotation.y === 0];
-  }), [['woodwinds'], 7, 1, [79, 74, 69, null, 62, 58, 48, 41], true]);
+    return [p.getActiveInstruments(), sorted('.cam-btn[data-preset]'), sorted('.mixer-strip'), separate,
+      bassoons, !s.allInstruments.bassoon.note, s.allInstruments.bassoon !== s.allInstruments.bassoon_2];
+  }), [ids, ['overview', ...ids].sort(), [...ids].sort(), 8, [48, 41], true, true]);
 
   await page.click('#btn-play');
   await page.waitForFunction(() => app.soundEngine.gmSynthReady && app.midiPlayer.currentTime > 0.1);
@@ -129,46 +143,41 @@ try {
     p.pause();
     p.seek(2);
     await p.play();
-    const playing = s.allInstruments.woodwinds.players.filter(d => d.note).length;
-    const buses = audio.gmChannelBuses.slice(0, 8);
-    const programs = p.trackInfos.map(t => t.programNumber);
+    const bassoons = [s.allInstruments.bassoon.note.pitch, s.allInstruments.bassoon_2.note.pitch];
+    const buses = audio.gmChannelInstances.slice(0, 8);
+    const programList = p.trackInfos.map(t => t.programNumber);
     p.stop();
-    return [playing, buses, programs];
-  }), [7, Array(8).fill('woodwinds'), programs]);
+    document.querySelector('[data-inst="bassoon_2"] .btn-mute').click();
+    document.querySelector('[data-preset="bassoon_2"]').click();
+    return [buses, programList, bassoons, !!audio.muted.bassoon_2, !!audio.muted.bassoon, s.cameraController.currentPreset];
+  }), [ids, programs, [48, 41], true, false, 'bassoon_2']);
 
-  assert.deepEqual(await page.evaluate(async () => {
+  assert.deepEqual(await page.evaluate(() => {
     const { midiPlayer: p, sceneManager: s } = app;
-    const tracks = ['Maderas', 'Cuerdas', 'Coro', 'Metales'].map((name, channel) => ({
-      name, channel, instrument: { number: 0 }, notes: [{ midi: 60, time: 0, duration: 8, velocity: 0.5 }]
-    }));
-    p._processTracks({ tracks });
-    await s.allInstruments.choir.ready;
-    const { woodwinds, strings, choir, brass } = s.allInstruments;
-    const separate = strings.group.position.x + 4.35 < woodwinds.group.position.x &&
-      woodwinds.group.position.x + 4.35 < brass.group.position.x &&
-      brass.group.position.x + 4.35 < choir.group.position.x;
-    const parts = p.trackInfos.map(t => t.programNumber);
-    s.cameraController.setPreset('woodwinds_neck', 0);
-    p.setTrackInstrument(0, 'trumpet');
-    const removed = !s.allInstruments.woodwinds && s.cameraController.currentPreset === 'overview';
-    p.setTrackInstrument(0, 'woodwinds');
-    return [parts, separate, removed, s.allInstruments.woodwinds.players.length];
-  }), [[73, 48, 52, 61], true, true, 8]);
-  // Exercise the alternate soundfont route without loading a remote sample.
-  // The same flute patch must work on both the solo and ensemble faders.
-  assert.deepEqual(await page.evaluate(async () => {
+    p.setTrackInstrument(7, 'strings');
+    const removed = !s.allInstruments.bassoon_2 && s.cameraController.currentPreset === 'overview';
+    const strings = s.allInstruments.strings;
+    p._processEventsWindow(-0.01, 0.18, { audio: false });
+    const bowed = strings.players.filter(part => part.note).length;
+    p.setTrackInstrument(7, 'englishHorn');
+    return [removed, bowed, p.trackInfos[7].instanceId, p.trackInfos[7].programNumber, !s.allInstruments.strings];
+  }), [true, 8, 'englishHorn_2', 69, true]);
+
+  assert.deepEqual(await page.evaluate(() => {
     const engine = Object.create(app.soundEngine);
     const calls = [];
     const player = name => ({ play() { calls.push(name); return {}; } });
     Object.assign(engine, {
-      gmSynthReady: false, activeMidiOutput: null, activeSoundfontNodes: {},
-      soundfontPlayers: { flute: player('solo'), 'woodwinds:flute': player('section') }
+      gmSynthReady: false, activeMidiOutput: null, activeSoundfontNodes: {}, muted: {},
+      soundfontPlayers: { oboe: player('oboe'), bassoon: player('bassoon'), 'bassoon_2:bassoon': player('second') }
     });
-    for (const bus of ['flute', 'woodwinds']) engine.triggerNoteOn(bus, 'C4', 0.7, undefined, 73, 0);
+    engine.triggerNoteOn('oboe', 'C4', 0.7, undefined, 68, 0);
+    engine.triggerNoteOn('bassoon', 'C4', 0.7, undefined, 70, 1);
+    engine.triggerNoteOn('bassoon', 'C4', 0.7, undefined, 70, 2, 'bassoon_2');
     return calls;
-  }), ['solo', 'section']);
+  }), ['oboe', 'bassoon', 'second']);
   assert.deepEqual(errors, []);
-  console.log('Verified eight woodwinds, independent hinged keys, MIDI routing, pause, seek, seven cameras and four stages.');
+  console.log('Verified six independent woodwinds, solo models, key movement, separate channels, MIDI playback and strings.');
 } finally {
   await browser.close();
 }

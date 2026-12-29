@@ -37,13 +37,14 @@ function finishes() {
   cups.vertexColors = true;
   return {
     nickel: polished(0xd4dfe9), gold: polished(0xffbc55), cups,
-    ebony: timber(0x241811), blackwood: timber(0x181519), maple: timber(0x6c2c19),
+    ebony: timber(0x241811), maple: timber(0x6c2c19),
     bore: satin(0x080505), cane: satin(0xedbd79), cord: satin(0x962831), ivory: satin(0xf8dfb9)
   };
 }
 
 // Centimetres. Bore runs up Y. All finger holes face +Z before posing.
-function makeBody(kind, m) {
+export function buildWoodwind(kind) {
+  const m = finishes();
   const body = new THREE.Group();
   const keys = [];
   const metal = m.nickel;
@@ -148,7 +149,7 @@ function makeBody(kind, m) {
       mergeStaticMeshes(pivot, [...pivot.children]);
       pivot.rotation.y = angle;
       body.add(pivot);
-      keys.push({ index, angle, side, lift: Math.asin(Math.min(0.56, 0.72 * size / Math.abs(span))) });
+      keys.push({ index, angle, side, pivot, travel: 0, lift: Math.asin(Math.min(0.56, 0.72 * size / Math.abs(span))) });
     });
   }
 
@@ -163,6 +164,7 @@ function makeBody(kind, m) {
       touch.rotation.z = -side * 0.44;
       const lever = new THREE.Group();
       lever.name = 'touch-' + action;
+      keys.find(key => key.index === action).touch = lever;
       lever.position.copy(start);
       for (const item of [arm, touch]) {
         item.position.sub(start);
@@ -174,20 +176,19 @@ function makeBody(kind, m) {
     });
   }
 
-  if (kind === 'flute' || kind === 'piccolo') {
-    const small = kind === 'piccolo';
-    const finish = small ? m.ebony : metal;
-    const r = small ? 1.33 : 1.15;
+  if (kind === 'piccolo') {
+    const finish = m.ebony;
+    const r = 1.33;
     turned(0, [[0, r], [18, r], [48, r], [49, r - 0.05], [65, 1.03], [67, 1.07]], finish);
     cylinder(0, 0.04, 0, r - 0.04, 0.12, m.bore);
     for (const h of [0.24, 12.2, 46, 48.7]) band(0, h, r + 0.075, h === 46 ? 1.7 : 0.35);
     band(0, 66.7, 1.19, 0.96, m.gold);
-    ball(0, 67.34, 0, 1.05, 0.31, 1.05, small ? metal : m.gold);
+    ball(0, 67.34, 0, 1.05, 0.31, 1.05, metal);
     // Curved lip plate and an oval embouchure, separate from the pad bank.
-    ball(0, 60.04, 1.06, 1.44, 2.23, 0.46, small ? metal : m.gold);
+    ball(0, 60.04, 1.06, 1.44, 2.23, 0.46, metal);
     ball(0, 60.04, 1.47, 0.70, 0.57, 0.095, m.bore);
     mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 24).scale(1.16, 0.96, 1), metal, 0, 60.04, 1.52);
-    bank(0, r, [39.7, 35.5, 31.2, 25, 20.8, 16.6], { size: 0.96, rings: small ? [] : [1, 2, 3, 4, 5] });
+    bank(0, r, [39.7, 35.5, 31.2, 25, 20.8, 16.6], { size: 0.96 });
     bank(0, r, [42.5, 37.6, 33.3, 28.1, 22.9, 18.7], { first: 6, side: -1, size: 0.84, angle: -0.33 });
     bank(0, r, [10.4, 7.1, 3.75], { first: 12, size: 0.94 });
     levers(0, 8.2, r, -1, [12, 13, 11]);
@@ -240,12 +241,10 @@ function makeBody(kind, m) {
     }
     for (const y of [12, 42, 78]) rod(V(a - 2.2, y, 1.83), V(a - 1.2, y, 1.33), 0.18);
   } else {
-    const clarinet = kind === 'clarinet', cor = kind === 'englishHorn';
-    const finish = clarinet ? m.blackwood : m.ebony;
-    const r = clarinet ? 1.63 : cor ? 1.73 : 1.46;
-    const bell = clarinet
-      ? [[0, 4.12], [0.33, 4.19], [0.88, 3.98], [2.01, 3.31], [4, 2.56], [7.8, 1.97], [11, r]]
-      : cor
+    const cor = kind === 'englishHorn';
+    const finish = m.ebony;
+    const r = cor ? 1.73 : 1.46;
+    const bell = cor
         ? [[0, 2.17], [0.51, 3.07], [1.7, 3.89], [3.48, 4.13], [4.87, 3.92], [7, 3.03], [9, 2.18], [12, r]]
         : [[0, 3.42], [0.48, 3.5], [1.1, 3.28], [3, 2.64], [6.8, 1.88], [9.2, r]];
     const length = cor ? 71 : 55;
@@ -256,32 +255,19 @@ function makeBody(kind, m) {
     const joint = cor ? 39 : 31;
     for (const y of [12, joint, length - 0.5]) band(0, y, r + 0.146, y === joint ? 0.57 : 0.88);
     bead(0, 13, r, 0.057, m.gold);
-    if (clarinet) {
-      // Barrel, faceted black mouthpiece, cane and two-screw ligature.
-      turned(0, [[55, 1.58], [55.57, 1.77], [58.2, 1.91], [60.7, 1.66], [61.33, 1.51]], finish);
-      band(0, 60.85, 1.74, 0.49);
-      turned(0, [[61, 1.47], [63.83, 1.39], [65.71, 1.16], [68.9, 0.71], [69.5, 0.56]], m.bore);
-      mesh(new THREE.BoxGeometry(1.04, 6.87, 0.18).rotateX(-0.17), m.cane, 0, 66, 1.165);
-      for (const y of [62.9, 64.43]) {
-        band(0, y, y > 64 ? 1.4 : 1.56, 0.36, m.gold);
-        rod(V(0.93, y, 0.89), V(2.04, y, 0.89), 0.14, m.gold);
-        ball(2.08, y, 0.89, 0.13, 0.33, 0.26, m.gold);
-      }
+    turned(0, [[length, 1.21], [length + 0.65, 1.25], [length + 1.1, 0.84], [length + 1.4, 0.58]], finish);
+    if (cor) {
+      pipe([[0, 72.2, 0], [0.22, 76, 0], [1.68, 79.49, 0.61], [4.15, 81.67, 1.38]], 0.39);
+      doubleReed(4.13, 81.66, 1.38, 0.92, 1.13);
     } else {
-      turned(0, [[length, 1.21], [length + 0.65, 1.25], [length + 1.1, 0.84], [length + 1.4, 0.58]], finish);
-      if (cor) {
-        pipe([[0, 72.2, 0], [0.22, 76, 0], [1.68, 79.49, 0.61], [4.15, 81.67, 1.38]], 0.39);
-        doubleReed(4.13, 81.66, 1.38, 0.92, 1.13);
-      } else {
-        cylinder(0, 57.48, 0, 0.47, 2.53, m.ivory);
-        band(0, 58.55, 0.49, 0.49, m.gold);
-        doubleReed(0, 58.62, 0, 0, 1);
-      }
+      cylinder(0, 57.48, 0, 0.47, 2.53, m.ivory);
+      band(0, 58.55, 0.49, 0.49, m.gold);
+      doubleReed(0, 58.62, 0, 0, 1);
     }
     const left = cor ? [62, 56.3, 50.6] : [48, 43.88, 39.44];
     const right = cor ? [34.8, 29.1, 23.1] : [27.9, 23.6, 19.2];
-    bank(0, r, left, { side: -1, size: 0.86, rings: clarinet ? [0, 1, 2] : [0] });
-    bank(0, r, right, { first: 3, size: 0.9, rings: clarinet ? [0, 1, 2] : [1] });
+    bank(0, r, left, { side: -1, size: 0.86, rings: [0] });
+    bank(0, r, right, { first: 3, size: 0.9, rings: [1] });
     bank(0, r, [left[0] + 2.6, left[1] + 2.1, left[2] + 2.1, left[2] - 2.5, joint + 2.22],
       { first: 6, size: 0.63, angle: 0.78 });
     bank(0, r, [right[0] - 2.2, right[1] - 2.2, right[2] - 2.1, 14.5],
@@ -303,19 +289,4 @@ function makeBody(kind, m) {
   }
   mergeStaticMeshes(body, [...body.children]);
   return { body, keys };
-}
-
-// The two clarinets and the two bassoons share geometry and materials, never
-// transforms. All parts on a moving key are batched into a single draw call.
-export function woodwindBuilder() {
-  const models = new Map(), m = finishes();
-  return kind => {
-    if (!models.has(kind)) models.set(kind, makeBody(kind, m));
-    const model = models.get(kind);
-    const body = model.body.clone();
-    const keys = model.keys.map((key, i) => ({
-      ...key, pivot: body.getObjectByName('key-' + i), touch: body.getObjectByName('touch-' + key.index), travel: 0
-    }));
-    return { body, keys };
-  };
 }

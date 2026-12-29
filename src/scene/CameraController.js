@@ -1,3 +1,4 @@
+import { woodwindFamily } from '../audio/WoodwindParts.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
@@ -118,7 +119,7 @@ export class CameraController {
     this._choirPresets(local);
     this._stringsPresets(local);
     this._brassPresets(local);
-    this._woodwindPresets(local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -211,13 +212,24 @@ export class CameraController {
     if (name === 'vibraphone_low') return { pos, target };
     const sections = name === 'overview' && this.sectionCount > 1;
     const vibes = name.startsWith('vibraphone') || (name === 'overview' && this.soloVibraphone);
-    if (vibes || name.startsWith('strings') || name.startsWith('brass') || name.startsWith('woodwinds') ||
+    const wind = woodwindFamily(name === 'overview' ? this.soloWind : name);
+    const windRow = name === 'overview' && this.windRow;
+    if (windRow || (wind && !name.endsWith('_closeup'))) {
+      const [width, height] = windRow || {
+        oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
+        piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12]
+      }[wind];
+      const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const clearHeight = Math.max(0.5, 1 - 265 / this.domElement.clientHeight);
+      const distance = Math.max(width / (fov * this.viewportAspect), height / (fov * clearHeight));
+      const ray = pos.clone().sub(target);
+      if (ray.length() < distance) pos.copy(target).add(ray.setLength(distance));
+      return { pos, target };
+    }
+    if (vibes || name.startsWith('strings') || name.startsWith('brass') ||
         (name === 'overview' && this.soloOrchestra) || sections) {
       const [width, height] = ({
         vibraphone_overhead: [1.87, 1.03], vibraphone_closeup: [0.81, 0.46],
-        woodwinds_closeup: [2.98, 0.67], woodwinds_side: [1.17, 1.64],
-        woodwinds_low: [0.76, 1.11], woodwinds_sweep: [1.04, 1.54],
-        woodwinds_neck: [0.223, 0.304], woodwinds_overhead: [1.0, 1.69],
         brass_closeup: [1.13, 0.55], brass_side: [1.86, 0.68], brass_sweep: [1.11, 0.78],
         brass_low: [1.10, 1.47], brass_neck: [0.36, 0.275],
         strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
@@ -285,14 +297,16 @@ export class CameraController {
     this.presets.vibraphone_low = { pos: local(-0.642, 0.903, -0.205), target: local(-0.305, 0.824, -0.114) };
   }
 
-  _woodwindPresets(local) {
-    this.presets.woodwinds = { pos: local(0.05, 1.7, 4.3), target: local(0, 1.295, -0.08) };
-    this.presets.woodwinds_closeup = { pos: local(-0.04, 2.22, 1.88), target: local(0, 2.09, -0.176) };
-    this.presets.woodwinds_side = { pos: local(-1.26, 1.26, 1.81), target: local(-0.84, 1.19, 0) };
-    this.presets.woodwinds_overhead = { pos: local(1.41, 1.23, 1.94), target: local(0.85, 1.207, 0) };
-    this.presets.woodwinds_sweep = { pos: local(0.04, 1.27, 2.11), target: local(0, 1.16, 0.29) };
-    this.presets.woodwinds_low = { pos: local(1.93, 1.91, 0.77), target: local(1.518, 1.88, -0.44) };
-    this.presets.woodwinds_neck = { pos: local(-0.597, 1.36, 0.34), target: local(-0.807, 1.295, 0.026) };
+  _windPresets(name, local) {
+    const kind = woodwindFamily(name);
+    const x = kind === 'bassoon' ? 0.065 : 0;
+    const y = { oboe: 0.07, englishHorn: 0.07, bassoon: 0.15, piccolo: 0.02 }[kind];
+    const distance = { oboe: 1.68, englishHorn: 1.94, bassoon: 2.43, piccolo: 0.94 }[kind];
+    this.presets[name] = { pos: local(0.22, y + 0.12, distance), target: local(x, y, 0) };
+    this.presets[name + '_closeup'] = {
+      pos: local(0.12, 0.16, kind === 'bassoon' ? 0.68 : 0.49),
+      target: local(0.012, 0.017, 0.025)
+    };
   }
 
   _brassPresets(local) {
@@ -350,8 +364,8 @@ export class CameraController {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (name === 'woodwinds') {
-      this._woodwindPresets(localToWorld);
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo'].includes(woodwindFamily(name))) {
+      this._windPresets(name, localToWorld);
       return;
     }
     if (name === 'brass') {
@@ -860,13 +874,16 @@ export class CameraController {
 
   updateOverviewPreset(bounds, activeKeys = []) {
     const solo = activeKeys.length === 1 ? activeKeys[0] : null;
-    this.soloOrchestra = solo === 'strings' || solo === 'brass' || solo === 'woodwinds';
+    this.soloOrchestra = solo === 'strings' || solo === 'brass';
+    this.soloWind = woodwindFamily(solo) ? solo : null;
     this.soloChoir = solo === 'choir';
     this.soloHammond = solo === 'hammond';
     this.soloVibraphone = solo === 'vibraphone';
-    this.sectionCount = activeKeys.every(key => ['strings', 'woodwinds', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
+    this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
+    this.windRow = activeKeys.length > 1 && activeKeys.every(woodwindFamily)
+      ? [size.x + 0.65, 2.18] : null;
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
     const widthDistance = size.x / (2 * Math.tan(horizontalFov / 2));
@@ -894,6 +911,13 @@ export class CameraController {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x - 0.6, 1.98, center.z + 4.6),
         target: new THREE.Vector3(center.x, 1.435, center.z)
+      };
+    }
+    if (this.soloWind) this.presets.overview = this.presets[solo];
+    if (this.windRow) {
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x, 1.52, center.z + 3.0),
+        target: new THREE.Vector3(center.x, 1.39, center.z)
       };
     }
     if (this.soloVibraphone) {

@@ -1,4 +1,5 @@
 import * as Tone from 'tone';
+import { WOODWINDS, woodwindFamily } from './WoodwindParts.js';
 import Soundfont from 'soundfont-player';
 import { WorkletSynthesizer } from 'spessasynth_lib';
 
@@ -95,13 +96,13 @@ export const GM_PROGRAM_MAP = {
   65: { sf: 'alto_sax', bus: 'sax' },
   66: { sf: 'tenor_sax', bus: 'sax' },
   67: { sf: 'baritone_sax', bus: 'sax' },
-  68: { sf: 'oboe', bus: 'woodwinds' },
-  69: { sf: 'english_horn', bus: 'woodwinds' },
-  70: { sf: 'bassoon', bus: 'woodwinds' },
+  68: { sf: 'oboe', bus: 'oboe' },
+  69: { sf: 'english_horn', bus: 'englishHorn' },
+  70: { sf: 'bassoon', bus: 'bassoon' },
   71: { sf: 'clarinet', bus: 'clarinet' },
 
   // Pipes / Woodwinds (72-79)
-  72: { sf: 'piccolo', bus: 'woodwinds' },
+  72: { sf: 'piccolo', bus: 'piccolo' },
   73: { sf: 'flute', bus: 'flute' },
   74: { sf: 'recorder', bus: 'recorder' },
   75: { sf: 'pan_flute', bus: 'flute' },
@@ -191,7 +192,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
-      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass',
+      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
@@ -560,14 +561,13 @@ export class SoundEngine {
     return normalized ** 2;
   }
 
-  _buildInstrumentChannels(ctx) {
-    const instrumentNames = [
-      'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'flute', 'vibraphone', 'xylophone', 'synth',
-      'frenchHorn', 'clarinet', 'cabasa', 'congas', 'timbales',
-      'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
-      'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
-    ];
-    this.nativeInputs = {};
+  _buildInstrumentChannels(ctx, instrumentNames = [
+    'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass',
+    'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'cello', 'vibraphone', 'xylophone', 'synth',
+    'frenchHorn', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
+    'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
+  ]) {
+    this.nativeInputs ??= {};
 
     const percCompressorSet = new Set(['drums', 'bass', 'doubleBass', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'timpani', 'clap']);
 
@@ -576,7 +576,7 @@ export class SoundEngine {
       const silent = this.muted[inst] || (anySolo && !this.solo[inst]);
       const channel = new Tone.Channel({
         volume: silent ? -Infinity : Tone.gainToDb(this.volumes[inst] ?? 0.85),
-        pan: this._getStereoPan(inst)
+        pan: this._getStereoPan(inst.split('_')[0])
       }).connect(percCompressorSet.has(inst) ? this.compressor : this.chorus);
 
       this.channels[inst] = channel;
@@ -603,7 +603,10 @@ export class SoundEngine {
       case 'xylophone': return 0.05;
       case 'vibraphone': return -0.06;
       case 'tubularBells': return 0.25;
-      case 'woodwinds': return 0.08;
+      case 'oboe': return 0.08;
+      case 'englishHorn': return 0.12;
+      case 'bassoon': return -0.08;
+      case 'piccolo': return 0.16;
       case 'flute': return 0.18;
       case 'recorder': return 0.20;
       case 'guitar': return 0.28;
@@ -885,13 +888,16 @@ export class SoundEngine {
     }
   }
 
+  _sampleKey(name, bus) {
+    return woodwindFamily(bus) && bus.includes('_') ? bus + ':' + name : name;
+  }
+
   /**
    * Dynamically loads a soundfont on-demand and connects it to the appropriate bus
    */
   async _loadSingleSoundfont(ctx, sfName, busName) {
-    // A flute or clarinet can be used both solo and on the section fader.
-    // A fallback player has a fixed output, so cache those routes separately.
-    const key = busName === 'woodwinds' ? 'woodwinds:' + sfName : sfName;
+    // Soundfont players have fixed outputs. A second wind part needs its own fader.
+    const key = this._sampleKey(sfName, busName);
     if (this.soundfontPlayers[key]) {
       return this.soundfontPlayers[key];
     }
@@ -925,6 +931,9 @@ export class SoundEngine {
    * Pre-loads any specific General MIDI programs needed by the active song
    */
   async prepareTrackInstruments(trackInfos) {
+    for (const track of trackInfos) {
+      if (woodwindFamily(track.mixerId)) this.volumes[track.mixerId] ??= 1;
+    }
     if (!this.initialized) return;
     const ctx = Tone.getContext().rawContext;
 
@@ -942,7 +951,11 @@ export class SoundEngine {
     const promises = trackInfos.map(track => {
       const gm = GM_PROGRAM_MAP[track.programNumber];
       if (!gm) return;
-      const bus = track.instrument === 'woodwinds' ? 'woodwinds' : gm.bus;
+      const bus = woodwindFamily(track.mixerId) ? track.mixerId : gm.bus;
+      if (woodwindFamily(bus) && !this.channels[bus]) {
+        this._buildInstrumentChannels(ctx, [bus]);
+        this._buildWindSynth(bus);
+      }
       return this._loadSingleSoundfont(ctx, gm.sf, bus);
     });
     await Promise.allSettled(promises);
@@ -1215,6 +1228,13 @@ export class SoundEngine {
     this.drumAudioBuffers.splash = this.drumAudioBuffers.crash;
   }
 
+  _buildWindSynth(id) {
+    this.synths[id] = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: ['piccolo', 'flute'].includes(woodwindFamily(id)) ? 'sine' : 'triangle' },
+      envelope: { attack: 0.035, decay: 0.11, sustain: 0.76, release: 0.14 }
+    }).connect(this.channels[id]);
+  }
+
   _buildFallbackSynths() {
     // Grand Piano: Rich acoustic partial harmonics with felt hammer attack
     this.synths.piano = new Tone.PolySynth(Tone.Synth, {
@@ -1288,10 +1308,7 @@ export class SoundEngine {
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    this.synths.woodwinds = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.035, decay: 0.11, sustain: 0.76, release: 0.14 }
-    }).connect(this.channels.woodwinds);
+    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo']) this._buildWindSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1447,7 +1464,7 @@ export class SoundEngine {
       // Check if this specific General MIDI Program has its own soundfont loaded
       if (program >= 0 && GM_PROGRAM_MAP[program]) {
         const specificSfName = GM_PROGRAM_MAP[program].sf;
-        sfPlayer = this.soundfontPlayers[baseInst === 'woodwinds' ? 'woodwinds:' + specificSfName : specificSfName];
+        sfPlayer = this.soundfontPlayers[this._sampleKey(specificSfName, instKey)];
       }
 
       // Fallback to base instrument soundfont
@@ -1457,7 +1474,10 @@ export class SoundEngine {
           choir: 'choir_aahs',
           strings: 'string_ensemble_1',
           brass: 'brass_section',
-          woodwinds: 'flute',
+          oboe: 'oboe',
+          englishHorn: 'english_horn',
+          bassoon: 'bassoon',
+          piccolo: 'piccolo',
           hammond: 'drawbar_organ',
           pipeOrgan: 'church_organ',
           guitar: 'electric_guitar_clean',
@@ -1485,7 +1505,7 @@ export class SoundEngine {
           recorder: 'recorder'
         };
         const defaultName = defaultSfNames[baseInst];
-        sfPlayer = this.soundfontPlayers[baseInst === 'woodwinds' ? 'woodwinds:' + defaultName : defaultName];
+        sfPlayer = this.soundfontPlayers[this._sampleKey(defaultName, instKey)];
       }
 
       if (sfPlayer) {
@@ -1509,8 +1529,8 @@ export class SoundEngine {
       const fallbackVelocity = this._getMidiVelocityGain(vel) * this._getMidiChannelGain(channel);
       if (baseInst === 'bass') {
         this.synths.bass.triggerAttack(note, t, fallbackVelocity);
-      } else if (this.synths[baseInst]) {
-        this.synths[baseInst].triggerAttack(note, t, fallbackVelocity);
+      } else {
+        (this.synths[instKey] ?? this.synths[baseInst])?.triggerAttack(note, t, fallbackVelocity);
       }
     } catch (e) {
       console.warn(`SoundEngine triggerNoteOn error (${instrument}):`, e);
@@ -1562,8 +1582,8 @@ export class SoundEngine {
       const t = time || Tone.now();
       if (baseInst === 'bass') {
         this.synths.bass.triggerRelease(t);
-      } else if (this.synths[baseInst]) {
-        this.synths[baseInst].triggerRelease(note, t);
+      } else {
+        (this.synths[instKey] ?? this.synths[baseInst])?.triggerRelease(note, t);
       }
     } catch (e) {
       console.warn(`SoundEngine triggerNoteOff error (${instrument}):`, e);
@@ -1748,6 +1768,9 @@ export class SoundEngine {
     this.muted = {};
     this.solo = {};
     this.gmTemporaryMuted = {};
+    for (const id of Object.keys(settings?.volumes ?? {})) {
+      if (woodwindFamily(id) && /_\d+$/.test(id)) this.volumes[id] ??= 1;
+    }
     for (const instrument of Object.keys(this.volumes)) {
       const value = settings?.volumes?.[instrument];
       this.volumes[instrument] = Number.isFinite(value) ? Math.max(0, Math.min(2, value)) : 1;
@@ -1769,7 +1792,7 @@ export class SoundEngine {
     const baseInst = instrument.split('_')[0];
     const ch = this.channels[instrument] || this.channels[baseInst];
     if (ch) {
-      const isMuted = this.muted[instrument] || this.muted[baseInst];
+      const isMuted = this.muted[instrument] || (!woodwindFamily(instrument) && this.muted[baseInst]);
       const db = isMuted ? -Infinity : Tone.gainToDb(clamped);
       ch.volume.rampTo(db, 0.05);
     }
@@ -1798,7 +1821,7 @@ export class SoundEngine {
     const ch = this.channels[instrument] || this.channels[baseInst];
     if (ch) {
       const vol = this.volumes[instrument] !== undefined ? this.volumes[instrument] : (this.volumes[baseInst] ?? 0.85);
-      const db = (isMuted || this.muted[baseInst]) ? -Infinity : Tone.gainToDb(vol);
+      const db = (isMuted || (!woodwindFamily(instrument) && this.muted[baseInst])) ? -Infinity : Tone.gainToDb(vol);
       ch.volume.rampTo(db, 0.05);
     }
   }
@@ -1861,7 +1884,9 @@ export class SoundEngine {
       this.synths.choir?.releaseAll();
       this.synths.strings?.releaseAll();
       this.synths.brass?.releaseAll();
-      this.synths.woodwinds?.releaseAll();
+      for (const [id, synth] of Object.entries(this.synths)) {
+        if (woodwindFamily(id)) synth.releaseAll();
+      }
       this.synths.hammond?.releaseAll();
       this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();
@@ -1871,14 +1896,12 @@ export class SoundEngine {
       if (this.synths.violin) this.synths.violin.releaseAll();
       if (this.synths.cello) this.synths.cello.releaseAll();
       if (this.synths.doubleBass) this.synths.doubleBass.releaseAll();
-      if (this.synths.flute) this.synths.flute.releaseAll();
       if (this.synths.xylophone) this.synths.xylophone.releaseAll();
       this.synths.vibraphone?.releaseAll();
       if (this.synths.tubularBells) this.synths.tubularBells.releaseAll();
       if (this.synths.frenchHorn) this.synths.frenchHorn.releaseAll();
       if (this.synths.trombone) this.synths.trombone.releaseAll();
       if (this.synths.tuba) this.synths.tuba.releaseAll();
-      if (this.synths.clarinet) this.synths.clarinet.releaseAll();
       if (this.synths.harp) this.synths.harp.releaseAll();
       if (this.synths.harmonica) this.synths.harmonica.releaseAll();
       if (this.synths.accordion) this.synths.accordion.releaseAll();

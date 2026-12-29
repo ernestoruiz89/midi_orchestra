@@ -1,3 +1,4 @@
+import { woodwindFamily } from '../audio/WoodwindParts.js';
 import { StageShadows } from './StageShadows.js';
 import { configureStageLighting } from './StageLighting.js';
 import * as THREE from 'three';
@@ -109,7 +110,7 @@ export class SceneManager {
   }
 
   syncAssignedInstruments(instrumentNames) {
-    const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key)));
+    const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key) || woodwindFamily(key)));
     const removed = [];
     for (const [key, instrument] of Object.entries(this.allInstruments)) {
       if (assigned.has(key)) continue;
@@ -122,7 +123,8 @@ export class SceneManager {
     releaseInstruments(removed, this.scene);
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
-      const instrument = instrumentFactories[key](this.scene);
+      const factory = instrumentFactories[key] ?? instrumentFactories[woodwindFamily(key)];
+      const instrument = factory(this.scene);
       configureStageLighting(instrument.group, this.shadowDepth);
       instrument.group.userData.instrumentKey = key;
       if (this.isMobilePerformanceMode) {
@@ -200,7 +202,10 @@ export class SceneManager {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
       strings: { width: 4.4, depth: 2.68, priority: 96 },
       brass: { width: 4.4, depth: 2.68, priority: 96 },
-      woodwinds: { width: 4.4, depth: 2.68, priority: 96 },
+      oboe: { width: 0.65, depth: 0.70, priority: 57 },
+      englishHorn: { width: 0.68, depth: 0.72, priority: 57 },
+      piccolo: { width: 1.25, depth: 0.60, priority: 56 },
+      bassoon: { width: 0.79, depth: 0.75, priority: 56 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
@@ -499,8 +504,9 @@ export class SceneManager {
     this._instrumentLayoutSignature = signature;
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan', 'vibraphone'].includes(activeKeys[0]);
-    const sections = ['strings', 'woodwinds', 'brass', 'choir'].filter(key => activeKeys.includes(key));
-    const centerStage = soloKeyboard || sections.length === activeKeys.length;
+    const sections = ['strings', 'brass', 'choir'].filter(key => activeKeys.includes(key));
+    const windsOnly = activeKeys.every(woodwindFamily);
+    const centerStage = soloKeyboard || windsOnly || sections.length === activeKeys.length;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -714,7 +720,7 @@ export class SceneManager {
     const banjos = melodicUnits.filter(unit => unit.family === 'banjo');
     const basses = melodicUnits.filter(unit => unit.family === 'bass');
     const guitars = [...electricGuitars, ...acousticGuitars, ...banjos];
-    const winds = melodicUnits.filter(unit => ['trumpet', 'trombone', 'tuba', 'sax', 'flute', 'frenchHorn', 'clarinet', 'harmonica', 'recorder'].includes(unit.family));
+    const winds = melodicUnits.filter(unit => woodwindFamily(unit.family) || ['trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn', 'harmonica', 'recorder'].includes(unit.family));
     const auxiliaries = melodicUnits.filter(unit =>
       !keyboards.includes(unit) && !strings.includes(unit) &&
       !guitars.includes(unit) && !basses.includes(unit) && !winds.includes(unit)
@@ -796,26 +802,30 @@ export class SceneManager {
       rowGap: 0.35
     });
 
-    const placeWinds = (align, edgeX, frontEdge) => this._placeInstrumentCascade(
-      orderedWinds,
-      placements,
-      {
-        align,
-        edgeX,
-        frontEdge,
-        lateralStep: 0.22,
-        depthStep: 0.58,
-        trailingGap: 0.35
-      }
-    );
+    const spreadWinds = winds.filter(unit => woodwindFamily(unit.family)).length > 1;
+    const placeWinds = (align, edgeX, frontEdge) => spreadWinds
+      ? this._placeInstrumentSection(orderedWinds, placements, { align, edgeX, frontEdge, itemGap: 0.3 })
+      : this._placeInstrumentCascade(orderedWinds, placements, {
+          align, edgeX, frontEdge, lateralStep: 0.22, depthStep: 0.58, trailingGap: 0.35
+        });
 
     if (centerStage) {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
-      if (sections.length) {
+      if (windsOnly) {
+        // Keep independent instruments side by side with stable positions
+        // during rests. Each stand sits on the floor without a shared riser.
+        const widths = units.map(unit => ({ flute: 1.23, clarinet: 0.64 }[unit.family] ?? unit.width));
+        let edge = -widths.reduce((sum, width) => sum + width, 0) / 2;
+        units.forEach((unit, i) => {
+          const x = edge + widths[i] / 2;
+          placements.set(unit.id, { x, z: 0.15, y: this.instrumentHomeTransforms.get(unit.id).y });
+          edge += widths[i];
+        });
+      } else if (sections.length) {
         sections.forEach((key, i) => {
-          const x = (i - (sections.length - 1) / 2) * (sections.length === 4 ? 4.60 : 4.78);
+          const x = (i - (sections.length - 1) / 2) * 4.78;
           placements.set(key, { x, z: 0.15, y: 0 });
         });
       } else {
@@ -995,7 +1005,7 @@ export class SceneManager {
     for (const unit of alcoves) {
       if (unit.family === 'choir') continue;
       const side = Math.sign(placements.get(unit.id).x);
-      this.allInstruments[unit.family].group.rotation.y = -side * (centerStage && sections.length === 4 ? 0.065 : 0.235);
+      this.allInstruments[unit.family].group.rotation.y = -side * 0.235;
     }
     this._constrainPlacementsToStage(units, placements);
 
@@ -1164,7 +1174,7 @@ export class SceneManager {
 
         gsap.killTweensOf(instrument.group.position);
         // Never slide a full ensemble or a pipe case through the band.
-        if (animate && !featured.includes(unit)) {
+        if (animate && !windsOnly && !featured.includes(unit)) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1309,7 +1319,10 @@ export class SceneManager {
       choir: 'accordion',
       strings: 'violin',
       brass: 'trumpet',
-      woodwinds: 'flute',
+      oboe: 'flute',
+      englishHorn: 'flute',
+      bassoon: 'flute',
+      piccolo: 'flute',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',

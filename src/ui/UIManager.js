@@ -1,3 +1,4 @@
+import { woodwindFamily } from '../audio/WoodwindParts.js';
 import { DemoSongs } from '../audio/DemoSongs.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
 import { i18n } from '../i18n/I18nManager.js';
@@ -377,18 +378,7 @@ export class UIManager {
       });
     }
 
-    this.dom.camButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (this.sceneManager.cameraController.directorMode) {
-          this.sceneManager.cameraController.directorMode = false;
-          if (this.dom.btnDirectorMode) this.dom.btnDirectorMode.classList.remove('active');
-        }
-        this.dom.camButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const preset = btn.dataset.preset;
-        this.sceneManager.cameraController.setPreset(preset);
-      });
-    });
+    this._bindCameraButtons(this.dom.camButtons);
 
     this.dom.btnAutoRotate.addEventListener('click', () => {
       const active = this.sceneManager.cameraController.toggleAutoRotate();
@@ -419,6 +409,21 @@ export class UIManager {
         ));
       });
     }
+  }
+
+  _bindCameraButtons(buttons) {
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.sceneManager.cameraController.directorMode) {
+          this.sceneManager.cameraController.directorMode = false;
+          if (this.dom.btnDirectorMode) this.dom.btnDirectorMode.classList.remove('active');
+        }
+        this.dom.camButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const preset = btn.dataset.preset;
+        this.sceneManager.cameraController.setPreset(preset);
+      });
+    });
   }
 
   _enableCameraToolbarScrolling(toolbar) {
@@ -469,7 +474,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
-          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
+          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -861,7 +866,11 @@ export class UIManager {
 
     // Volume sliders and Mute / Solo buttons for available mixer channels.
     this.dom.mixerVuBars = {};
-    const strips = this.dom.drawerMixer.querySelectorAll('.mixer-strip');
+    this._bindMixerStrips(this.dom.drawerMixer.querySelectorAll('.mixer-strip'));
+    this._refreshMixerControls();
+  }
+
+  _bindMixerStrips(strips) {
     strips.forEach(strip => {
       const inst = strip.dataset.inst;
       const slider = strip.querySelector('.vertical-slider');
@@ -903,7 +912,6 @@ export class UIManager {
         this.midiPlayer.saveSongPreset();
       });
     });
-    this._refreshMixerControls();
   }
 
   _refreshMixerControls() {
@@ -1001,7 +1009,7 @@ export class UIManager {
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
       { id: 'strings', label: i18n.t('camera.strings') },
       { id: 'brass', label: i18n.t('camera.brass') },
-      { id: 'woodwinds', label: i18n.t('camera.woodwinds') },
+      ...['oboe', 'englishHorn', 'bassoon', 'piccolo'].map(id => ({ id, label: i18n.t('camera.' + id) })),
       { id: 'choir', label: i18n.t('camera.choir') },
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
@@ -1301,8 +1309,9 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const ensemble = preset.match(/^(hammond|pipeOrgan|choir|strings|brass|woodwinds|vibraphone)(?=_|$)/)?.[0];
-      if (ensemble && !this.sceneManager.allInstruments[ensemble]) {
+      const wind = woodwindFamily(preset) ? preset.replace(/_closeup$/, '') : null;
+      const framedInstrument = wind || preset.match(/^(hammond|pipeOrgan|choir|strings|brass|vibraphone)(?=_|$)/)?.[0];
+      if (framedInstrument && !this.sceneManager.allInstruments[framedInstrument]) {
         this._selectCameraPreset('overview');
       } else if (piano && !this.sceneManager.allInstruments[piano]) {
         const target = this.sceneManager.allInstruments.piano ? 'piano' : 'overview';
@@ -1310,7 +1319,7 @@ export class UIManager {
         if (!camera.directorMode) {
           this.dom.camButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.preset === target));
         }
-      } else if (piano || ensemble || preset === 'overview') {
+      } else if (piano || framedInstrument || preset === 'overview') {
         camera.setPreset(preset, 0.72);
       }
     };
@@ -1332,10 +1341,50 @@ export class UIManager {
     };
   }
 
+  // Create numbered controls only for additional wind channels in the score.
+  // Keep the translated part of each label separate from its instance number.
+  _ensureWindControls(ids) {
+    const buttons = [];
+    for (const id of ids) {
+      const family = woodwindFamily(id);
+      if (!family || id === family || this.dom.mixerVuBars[id]) continue;
+      const number = id.split('_')[1];
+      const button = document.querySelector(`[data-preset="${family}"]`);
+      const channel = this.dom.drawerMixer.querySelector(`[data-inst="${family}"]`);
+      const clone = button.cloneNode(false);
+      clone.dataset.preset = id;
+      clone.removeAttribute('data-i18n');
+      clone.removeAttribute('data-i18n-title');
+      clone.removeAttribute('title');
+      clone.classList.remove('active');
+      const strip = channel.cloneNode(true);
+      strip.dataset.inst = id;
+      strip.querySelector('.vu-fill').id = 'vu-mix-' + id;
+      strip.querySelector('output')?.remove();
+      const label = strip.querySelector('.strip-name');
+      for (const [target, prefix] of [[clone, 'camera'], [label, 'instruments']]) {
+        target.removeAttribute('data-i18n');
+        const text = document.createElement('span');
+        text.dataset.i18n = prefix + '.' + family;
+        text.textContent = i18n.t(text.dataset.i18n);
+        target.replaceChildren(text, '\u00a0' + number);
+      }
+      button.after(clone);
+      channel.after(strip);
+      buttons.push(clone);
+      this._bindMixerStrips([strip]);
+    }
+    if (buttons.length) {
+      this.dom.camButtons = document.querySelectorAll('.cam-btn[data-preset]');
+      this._bindCameraButtons(buttons);
+    }
+  }
+
   // Show only instruments assigned to tracks in current MIDI song
   _applyActiveInstruments(activeInstrumentsList) {
     const activeList = activeInstrumentsList || this.midiPlayer.getActiveInstruments();
     const activeSet = new Set(activeList);
+    this._ensureWindControls(activeList);
 
     // 1. Arrange assigned instruments once per song/assignment. Dynamic
     // visibility during rests must not cause the stage to keep reshuffling.
@@ -1349,7 +1398,6 @@ export class UIManager {
       this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
       this.sceneManager.allInstruments.strings?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.brass?.setTracks(this.midiPlayer.trackInfos);
-      this.sceneManager.allInstruments.woodwinds?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.vibraphone?.setScore(this.midiPlayer.events);
       this.sceneManager.allInstruments.choir?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.hammond?.setTracks(this.midiPlayer.trackInfos);
@@ -1378,7 +1426,6 @@ export class UIManager {
         const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar')) ||
           (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan')) ||
           (preset.startsWith('hammond_') && activeSet.has('hammond')) ||
-          (preset.startsWith('woodwinds_') && activeSet.has('woodwinds')) ||
           (preset.startsWith('vibraphone_') && activeSet.has('vibraphone')) ||
           (preset.startsWith('brass_') && activeSet.has('brass')) ||
           (preset.startsWith('strings_') && activeSet.has('strings')) ||

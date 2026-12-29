@@ -1,6 +1,6 @@
 import * as toneMidi from '@tonejs/midi';
 import { readSongPreset, writeSongPreset, deleteSongPreset } from './SongPresets.js';
-import { isWoodwindProgram, isWoodwindSection, woodwindProgram } from './WoodwindParts.js';
+import { WOODWIND_LABEL, WOODWIND_PROGRAMS, WOODWINDS, woodwindFamily, woodwindProgram } from './WoodwindParts.js';
 import { KaraokeParser } from './KaraokeParser.js';
 const Midi = toneMidi.Midi || toneMidi.default?.Midi || toneMidi.default || toneMidi;
 
@@ -28,7 +28,7 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 // values. Bank selection, RPN/NRPN and relative commands must stay in order.
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
-const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', 'woodwinds']);
+const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', ...WOODWINDS]);
 const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
 const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
@@ -53,12 +53,23 @@ function handPercussionModel(kit, pitch) {
 function assignTrackInstances(tracks, pianoLayout) {
   const counts = new Map();
   const pianoPrograms = new Map();
+  const windChannels = new Map();
   const byIndex = new Map();
   for (const track of tracks) {
     const { instrument, programNumber } = track;
-    const mixerIndex = counts.get(instrument) ?? 0;
-    // Parts sharing one instrument can retain their own MIDI channels.
-    if (instrument !== 'drums' && instrument !== 'vibraphone' && !SUSTAINED.has(instrument)) counts.set(instrument, mixerIndex + 1);
+    let mixerIndex = counts.get(instrument) ?? 0;
+    // Splitting a part into several tracks on the same MIDI channel should
+    // not create extra instruments. Distinct channels can play independently.
+    if (woodwindFamily(instrument)) {
+      const key = instrument + ':' + track.channel;
+      if (!windChannels.has(key)) {
+        windChannels.set(key, mixerIndex);
+        counts.set(instrument, mixerIndex + 1);
+      }
+      mixerIndex = windChannels.get(key);
+    } else if (instrument !== 'drums' && instrument !== 'vibraphone' && !SUSTAINED.has(instrument)) {
+      counts.set(instrument, mixerIndex + 1);
+    }
     track.mixerId = instanceName(instrument, mixerIndex);
 
     let index = instrument === 'tambourine' ? 0 : mixerIndex;
@@ -79,7 +90,7 @@ export const DEFAULT_GM_PROGRAMS = {
   choir: 52,
   strings: 48,
   brass: 61,
-  woodwinds: 73,
+  ...WOODWIND_PROGRAMS,
   hammond: 16,
   pipeOrgan: 19,
   drums: 0,
@@ -92,10 +103,8 @@ export const DEFAULT_GM_PROGRAMS = {
   tuba: 58,
   frenchHorn: 60,
   sax: 66,
-  clarinet: 71,
   violin: 40,
   cello: 42,
-  flute: 73,
   vibraphone: 11,
   xylophone: 13,
   tubularBells: 14,
@@ -141,9 +150,9 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 64-71: Reed
   64: 'sax', 65: 'sax', 66: 'sax', 67: 'sax',
   // 68-71: Pipes / Reeds
-  68: 'woodwinds', 69: 'woodwinds', 70: 'woodwinds', 71: 'clarinet',
+  68: 'oboe', 69: 'englishHorn', 70: 'bassoon', 71: 'clarinet',
   // 72-79: Pipes / Woodwinds (74 = Recorder / Flauta Dulce)
-  72: 'woodwinds', 73: 'flute', 74: 'recorder', 75: 'flute', 76: 'flute', 77: 'flute', 78: 'flute', 79: 'flute',
+  72: 'piccolo', 73: 'flute', 74: 'recorder', 75: 'flute', 76: 'flute', 77: 'flute', 78: 'flute', 79: 'flute',
   // 80-87: Synth Lead
   80: 'synth', 81: 'synth', 82: 'synth', 83: 'synth', 84: 'synth', 85: 'synth', 86: 'synth', 87: 'synth',
   // 88-95: Synth Pad
@@ -159,8 +168,8 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
-  'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'woodwinds', 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
-  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
+  'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
+  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'violin', 'cello', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
 
@@ -228,7 +237,7 @@ export class MidiPlayer {
       choir: 0,
       strings: 0,
       brass: 0,
-      woodwinds: 0,
+      oboe: 0, englishHorn: 0, bassoon: 0, piccolo: 0,
       hammond: 0,
       pipeOrgan: 0,
       drums: 0,
@@ -320,6 +329,9 @@ export class MidiPlayer {
   _processTracks(midi) {
     this.events = [];
     this.trackInfos = [];
+    const legacyMixer = this._legacyWindMixer;
+    this._legacyWindMixer = null;
+    const legacyWinds = [];
 
     let totalNoteCount = 0;
     // Some choral scores omit all Program Changes. Infer ambiguous part
@@ -332,7 +344,16 @@ export class MidiPlayer {
 
     midi.tracks.forEach((track, index) => {
       let channel = track.channel !== undefined ? track.channel : 0;
-      const override = this.trackInstrumentOverrides?.[index];
+      const program = Number.isInteger(track.programNumber) ? track.programNumber : track.instrument?.number;
+      let override = this.trackInstrumentOverrides?.[index];
+      const wasSection = override === 'woodwinds';
+      if (wasSection) {
+        // Migrate saved assignments without changing a known wind timbre.
+        const inferred = woodwindProgram(track.name || track.instrument?.name);
+        override = program >= 68 && program <= 73
+          ? GM_PROGRAM_TO_INSTRUMENT[program] : GM_PROGRAM_TO_INSTRUMENT[inferred] ?? 'flute';
+        this.trackInstrumentOverrides[index] = override;
+      }
       if (override) channel = override === 'drums' ? 9 : (channel === 9 ? 0 : channel);
 
       // Control changes are part of the MIDI performance, not UI metadata.
@@ -365,31 +386,21 @@ export class MidiPlayer {
       if (track.notes.length === 0) return;
 
       const detectedInstrument = override || this._classifyTrackInstrument(track, index, satb);
-      const program = Number.isInteger(track.programNumber) ? track.programNumber : track.instrument?.number;
       const trackInfo = {
         index: index,
         name: track.name || `Pista ${index + 1}`,
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
-        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings', 'brass', 'woodwinds', 'vibraphone'].includes(detectedInstrument) && program === 0)
+        programNumber: override || !Number.isInteger(program) || (['hammond', 'choir', 'strings', 'brass', ...WOODWINDS, 'vibraphone'].includes(detectedInstrument) && program === 0)
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
-      // An explicit assignment to the ensemble keeps the original wind voice.
-      // An unlabelled reduction from another family uses a flute sound.
-      const voice = isWoodwindProgram(program) ? program
-        : (!program || override === 'woodwinds') ? woodwindProgram(track.name || track.instrument?.name) : null;
-      if (voice !== null) trackInfo.windProgram = voice;
-      if (!override && isWoodwindProgram(program) && isWoodwindSection(track.name)) trackInfo.instrument = 'woodwinds';
-      if (trackInfo.instrument === 'woodwinds') {
-        trackInfo.programNumber = voice ?? DEFAULT_GM_PROGRAMS.woodwinds;
-        trackInfo.windSection = voice === null || isWoodwindSection(track.name);
-      } else if (!override && voice !== null && ['flute', 'clarinet'].includes(detectedInstrument)) {
-        trackInfo.programNumber = voice;
-        trackInfo.windSolo = detectedInstrument;
-      }
       this.trackInfos.push(trackInfo);
+      if (legacyMixer && (wasSection || (!override && woodwindFamily(detectedInstrument)
+          && trackInfo.programNumber >= 68 && trackInfo.programNumber <= 73))) {
+        legacyWinds.push(trackInfo);
+      }
 
       let pitchSum = 0;
       track.notes.forEach(note => {
@@ -447,6 +458,20 @@ export class MidiPlayer {
 
     this._rebuildTrackRouting();
 
+    if (legacyMixer) {
+      // Single flutes and clarinets already had their own controls. Other
+      // parts shared one fader, including numbered voices on separate channels.
+      for (const part of legacyWinds) {
+        if (legacyWinds.length === 1 && ['flute', 'clarinet'].includes(part.instrument)
+            && !this.trackInstrumentOverrides[part.index] && !WOODWIND_LABEL.test(part.name.replaceAll('_', ' '))) continue;
+        for (const key of ['volumes', 'muted', 'solo']) {
+          const values = legacyMixer[key];
+          if (values && Object.hasOwn(values, 'woodwinds')) values[part.mixerId] = values.woodwinds;
+        }
+      }
+      this.soundEngine.applyMixerSettings(legacyMixer);
+    }
+
     // Pre-load accurate General MIDI soundfonts for this song
     if (this.soundEngine && typeof this.soundEngine.prepareTrackInstruments === 'function') {
       this.soundEngine.prepareTrackInstruments(this.trackInfos);
@@ -465,9 +490,8 @@ export class MidiPlayer {
     }
 
     // A studio track can supply its GM program separately from the keyboard family.
-    if (track.instrument === 'woodwinds') return 'woodwinds';
     const model = GM_PROGRAM_TO_INSTRUMENT[track.programNumber];
-    if (SUSTAINED.has(model) || model === 'vibraphone' || isWoodwindProgram(track.programNumber)) return model;
+    if (SUSTAINED.has(model) || model === 'vibraphone') return model;
 
     // 2. Direct valid string instrument (e.g. from studio DemoSongs)
     if (typeof track.instrument === 'string' && VALID_3D_INSTRUMENTS.has(track.instrument)) {
@@ -487,8 +511,7 @@ export class MidiPlayer {
     // 4. High-Precision Track Name Inspection (Arranger Intent for Program 0 or unassigned tracks)
     const label = trackName.replaceAll('_', ' ');
     if (/\b(?:vibra(?:phones?)?|vibr[aá]fonos?|vibrafon[oi]?|vibes?)\b/i.test(label)) return 'vibraphone';
-    if (isWoodwindSection(label)) return 'woodwinds';
-    const wind = woodwindProgram(label || track.instrument?.name);
+    const wind = woodwindProgram(label) ?? woodwindProgram(track.instrument?.name);
     if (wind !== null) return GM_PROGRAM_TO_INSTRUMENT[wind];
     if (satb && /^(?:s|a|t|b|altos?|tenors?|bass(?:es)?|bajos?)$/.test(label.trim())) return 'choir';
     if (CHOIR_NAME.test(label) && !/\b(sax(?:ophone)?|recorder|clarinet|organ|flute|pad|lead)\b/i.test(label)) return 'choir';
@@ -744,13 +767,10 @@ export class MidiPlayer {
    * MIDIs2Jam2 seven-second threshold do not make the model flicker.
    */
   _rebuildTrackRouting() {
-    // Flutes and clarinets retain their existing standalone models when
-    // isolated. Manual solo assignments always take precedence over grouping.
-    const winds = this.trackInfos.filter(t => t.windSolo || t.instrument === 'woodwinds');
-    for (const t of winds) {
-      if (t.windSolo) t.instrument = winds.length > 1 ? 'woodwinds' : t.windSolo;
-    }
     const byIndex = assignTrackInstances(this.trackInfos, this.pianoLayout);
+    for (const track of this.trackInfos) {
+      if (woodwindFamily(track.instrument)) this.instrumentActivity[track.instanceId] = 0;
+    }
     const notesByInstance = new Map();
     this._controllerEvents = [];
     const organChannels = new Map(this.trackInfos.filter(t => ORGANS.has(t.instrument)).map(t => [t.channel, t.instrument]));
@@ -940,15 +960,9 @@ export class MidiPlayer {
       const oldChannel = trackInfo.channel;
       this.trackInstrumentOverrides ??= {};
       this.trackInstrumentOverrides[trackIndex] = newInstrument;
-      delete trackInfo.windSolo;
       trackInfo.instrument = newInstrument;
       if (DEFAULT_GM_PROGRAMS[newInstrument] !== undefined) {
         trackInfo.programNumber = DEFAULT_GM_PROGRAMS[newInstrument];
-        if (newInstrument === 'woodwinds') {
-          const voice = trackInfo.windProgram ?? woodwindProgram(trackInfo.name);
-          trackInfo.programNumber = voice ?? DEFAULT_GM_PROGRAMS.woodwinds;
-          trackInfo.windSection = voice === null || isWoodwindSection(trackInfo.name);
-        }
         trackInfo.channel = newInstrument === 'drums' ? 9 : (trackInfo.channel === 9 ? 0 : trackInfo.channel);
       }
 
@@ -981,9 +995,11 @@ export class MidiPlayer {
     this.pianoLayout = PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto';
     this.trackInstrumentOverrides = Object.fromEntries(
       Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
-        /^\d+$/.test(index) && VALID_3D_INSTRUMENTS.has(instrument))
+        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds'))
     );
-    this.soundEngine.applyMixerSettings(preset.mixer);
+    // A former section's settings need the assigned channel IDs first.
+    this._legacyWindMixer = preset.mixer?.volumes?.woodwinds != null ? preset.mixer : null;
+    if (!this._legacyWindMixer) this.soundEngine.applyMixerSettings(preset.mixer);
   }
 
   saveSongPreset() {
@@ -1256,7 +1272,7 @@ export class MidiPlayer {
   }
 
   _restoreSustainedParts(time, resumeAudio) {
-    const active = new Set(this._activeInstruments.filter(id => SUSTAINED.has(id)));
+    const active = new Set(this._activeInstruments.filter(id => SUSTAINED.has(id) || woodwindFamily(id)));
     if (!active.size) return;
     const expression = new Map([...active].filter(id => ORGANS.has(id)).map(id => [id, 1]));
     for (const event of this.events) {
@@ -1332,8 +1348,9 @@ export class MidiPlayer {
         }
       } else if (ev.type === 'on') {
         // Register real-time activity for MIDIJam Director and HUD VU meters
-        if (visual && this.instrumentActivity[visualInstrument] !== undefined) {
-          this.instrumentActivity[visualInstrument] = Math.max(this.instrumentActivity[visualInstrument], ev.velocity);
+        const activityId = woodwindFamily(visualInstrument) ? ev.instanceId : visualInstrument;
+        if (visual && this.instrumentActivity[activityId] !== undefined) {
+          this.instrumentActivity[activityId] = Math.max(this.instrumentActivity[activityId], ev.velocity);
         }
 
         // Trigger Audio with exact General MIDI Program and Channel routing
