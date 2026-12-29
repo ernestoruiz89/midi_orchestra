@@ -81,7 +81,7 @@ function outline(acoustic, bass) {
   return s;
 }
 
-export function buildFretted(parent, layout, index) {
+export function buildFretted(parent, layout, index, lightweight = false) {
   const { acoustic, bass, scale, frets, tuning, stringX } = layout;
   const colors = acoustic ? [0xe59749, 0xb5612a, 0xf4b774, 0x854024]
     : bass ? [0x125672, 0x343440] : [0x167faf, 0xc52825, 0xf5ead4, 0x1a388d];
@@ -101,12 +101,15 @@ export function buildFretted(parent, layout, index) {
     fixed.add(part);
     return part;
   }
+  // Spend fewer vertices on the bevels of small fittings. Keep the fret
+  // positions, string meshes, body contours and animated mechanisms intact.
   const block = (x, y, z, w, h, d, radius, mat) =>
-    add(new RoundedBoxGeometry(w, h, d, 2, radius), mat, x, y, z);
+    add(new RoundedBoxGeometry(w, h, d, lightweight ? 1 : 2, radius), mat, x, y, z);
   const disc = (x, y, z, radius, depth, mat) =>
-    add(new THREE.CylinderGeometry(radius, radius, depth, 24).rotateX(Math.PI / 2), mat, x, y, z);
+    add(new THREE.CylinderGeometry(radius, radius, depth, lightweight && radius < 16 ? 12 : 24).rotateX(Math.PI / 2), mat, x, y, z);
   const ring = (x, y, z, radius, width, mat) =>
-    add(new THREE.TorusGeometry(radius, width, 8, 64), mat, x, y, z);
+    add(new THREE.TorusGeometry(radius, width, lightweight ? 5 : 8,
+      lightweight ? (radius < 16 ? 16 : 40) : 64), mat, x, y, z);
   function rod(a, b, radius, mat) {
     const part = add(new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), 10), mat);
     part.position.lerpVectors(a, b, 0.5);
@@ -117,14 +120,14 @@ export function buildFretted(parent, layout, index) {
     block(x,y,z+1,3.7,0.72,0.45,0.16,black).rotation.z = 0.51;
   }
   function slab(shape, top, depth, bevel, mat) {
-    const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2*bevel, bevelSegments: 5,
-      curveSegments: 20, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel });
+    const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2*bevel, bevelSegments: lightweight ? 2 : 5,
+      curveSegments: lightweight ? 12 : 20, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel });
     return add(toCreasedNormals(g, 0.82), mat, 0, 0, top - depth + bevel);
   }
   function trim(path, z, radius, mat) {
     const points = path.getPoints(18).map(p => V(p.x,p.y,z));
     const curve = new THREE.CatmullRomCurve3(points, true);
-    return add(new THREE.TubeGeometry(curve, 210, radius, 6, true), mat);
+    return add(new THREE.TubeGeometry(curve, lightweight ? 128 : 210, radius, lightweight ? 4 : 6, true), mat);
   }
   const body = outline(acoustic, bass);
   if (acoustic) {

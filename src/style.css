@@ -477,6 +477,11 @@ body > :is(.app-header, .camera-toolbar, .playback-bar).glass-panel,
   white-space: nowrap;
 }
 
+/* UIManager reveals only the presets assigned to the current song. */
+.camera-toolbar > .cam-btn[data-preset]:not([data-preset="overview"]) {
+  display: none;
+}
+
 .toolbar-label {
   font-size: 0.72rem;
   font-weight: 700;

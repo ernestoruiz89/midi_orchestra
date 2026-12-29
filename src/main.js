@@ -93,8 +93,8 @@ async function bootstrap() {
   // 3. Initialize UI & Event Handlers
   const uiManager = new UIManager(soundEngine, midiPlayer, sceneManager);
 
-  // Expose global app and THREE for interaction and debugging
-  window.THREE = THREE;
+  // Exporting the entire namespace prevents Vite from dropping unused Three.js code.
+  if (import.meta.env.DEV) window.THREE = THREE;
   window.gsap = gsap;
   window.app = { soundEngine, midiPlayer, sceneManager, uiManager, i18n };
 

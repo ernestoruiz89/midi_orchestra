@@ -20,8 +20,10 @@ export class InstrumentDetail {
       if (mesh.material.transparent || mesh.material.isMeshBasicMaterial) return;
       const geometry = mesh.geometry;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      mesh.getWorldScale(this.scale);
-      const diameter = geometry.boundingSphere.radius * 2 * Math.max(...this.scale.toArray());
+      // The entire hierarchy was just updated. Avoid walking every ancestor
+      // again for each screw, key and other small detail.
+      this.scale.setFromMatrixScale(mesh.matrixWorld);
+      const diameter = geometry.boundingSphere.radius * 2 * Math.max(this.scale.x, this.scale.y, this.scale.z);
       // Long strings, sticks, keys and instrument bodies are not micro-detail.
       if (diameter > 0 && diameter < 0.12) {
         this.parts.push({ mesh, sphere: geometry.boundingSphere, mask: mesh.layers.mask, hidden: false });

@@ -18,6 +18,17 @@ globalThis.window = { localStorage, matchMedia: () => ({ matches: false }) };
 // GM routing must work without allocating any of the Tone fallback buses.
 const startup = new SoundEngine();
 startup.initialized = true;
+// Hardware MIDI must accept named pitches before the fallback is loaded.
+{
+  const sent = [];
+  startup.activeMidiOutput = { send: message => sent.push(message) };
+  for (const note of ['C-1', 'Db4', 'C#4', 'G9', 64]) {
+    startup.triggerNoteOn('piano', note);
+    startup.triggerNoteOff('piano', note);
+  }
+  assert.deepEqual(sent.map(message => message[1]), [0, 0, 61, 61, 61, 61, 127, 127, 64, 64]);
+  startup.activeMidiOutput = null;
+}
 startup._routeGmSynthChannels([
   { channel: 1, instrument: 'guitar_2', instanceId: 'guitar_2' },
   { channel: 2, instrument: 'bass' },

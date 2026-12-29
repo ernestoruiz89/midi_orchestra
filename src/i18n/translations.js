@@ -24,11 +24,11 @@ export const translations = {
     },
     quality: {
       title: 'Graphics quality', close: 'Close',
-      label: 'Choose the quality for your phone',
+      label: 'Choose the quality for your device',
       low: 'Low', medium: 'Medium', high: 'High',
-      lowDescription: 'Up to 60 FPS at reduced resolution, without shadows, light cones or ambient particles.',
+      lowDescription: 'Up to 30 FPS at reduced resolution, without shadows, light cones or ambient particles.',
       mediumDescription: 'Balanced: sharper image, one main shadow and subtle ambient effects.',
-      highDescription: 'More detail: higher resolution and a sharper main shadow. Requires a faster phone.',
+      highDescription: 'Higher resolution and a sharper main shadow. Requires a faster device.',
       saved: 'Applied immediately and saved on this device. Audio quality is unchanged.'
     },
     equalizer: {
@@ -404,11 +404,11 @@ export const translations = {
     },
     quality: {
       title: 'Calidad gráfica', close: 'Cerrar',
-      label: 'Elige la calidad para tu celular',
+      label: 'Elige la calidad para tu dispositivo',
       low: 'Baja', medium: 'Media', high: 'Alta',
-      lowDescription: 'Hasta 60 FPS con resolución reducida, sin sombras, conos de luz ni partículas ambientales.',
+      lowDescription: 'Hasta 30 FPS con resolución reducida, sin sombras, conos de luz ni partículas ambientales.',
       mediumDescription: 'Equilibrada: imagen más nítida, una sombra principal y efectos ambientales sutiles.',
-      highDescription: 'Más detalle: mayor resolución y una sombra principal más definida. Requiere un celular más potente.',
+      highDescription: 'Mayor resolución y una sombra principal más definida. Requiere un dispositivo más potente.',
       saved: 'Se aplica al instante y se guarda en este dispositivo. La calidad del audio se mantiene.'
     },
     equalizer: {

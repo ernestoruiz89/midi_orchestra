@@ -103,7 +103,7 @@ export class Fretted3D {
     this.root.add(model);
     this.group.add(this.root);
     scene.add(this.group);
-    this.bodyMaterial = buildFretted(model, this.layout, index);
+    this.bodyMaterial = buildFretted(model, this.layout, index, scene.userData.sceneManager?.isMobilePerformanceMode);
     this.strings = tuning.map((_, i) => wire(model, this.layout, i));
 
     const pick = new THREE.Shape();

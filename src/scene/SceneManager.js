@@ -11,6 +11,7 @@ import { instrumentFactories } from './InstrumentFactory.js';
 import { InstrumentDetail, releaseInstruments } from './InstrumentDetail.js';
 import { CameraController } from './CameraController.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
+import { useLightweightProfile } from '../deviceProfile.js';
 
 /**
  * SceneManager orchestrates the Three.js 3D world, lighting, rendering loop,
@@ -20,14 +21,11 @@ export class SceneManager {
   constructor(canvasContainer, soundEngine) {
     this.container = canvasContainer;
     this.soundEngine = soundEngine;
-    const reportedMemory = Number(navigator.deviceMemory) || 8;
-    this.isMobilePerformanceMode = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches || reportedMemory <= 4;
+    this.isMobilePerformanceMode = useLightweightProfile();
     let savedQuality;
     try { savedQuality = localStorage.getItem('midi_orchestra_mobile_quality'); } catch {}
-    this.quality = this.isMobilePerformanceMode
-      ? (['low', 'medium', 'high'].includes(savedQuality) ? savedQuality : 'low')
-      : 'high';
-    this.mobilePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.quality = ['low', 'medium', 'high'].includes(savedQuality)
+      ? savedQuality : (this.isMobilePerformanceMode ? 'low' : 'high');
     this.minimumRenderInterval = 0;
     this.lastRenderTimestamp = 0;
 
@@ -50,9 +48,6 @@ export class SceneManager {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight, false);
-    this.renderer.setPixelRatio(this.isMobilePerformanceMode ? this.mobilePixelRatio : Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -104,8 +99,11 @@ export class SceneManager {
     this.viewportObserver = new ResizeObserver(() => this._onResize());
     this.viewportObserver.observe(this.container);
 
-    // Start render loop
-    this._animate();
+    // Give a local MIDI a chance to arrive before compiling an empty stage.
+    // Slow remote loads should still see the stage while they wait.
+    this._showEmptyStageAt = performance.now() + 250;
+    this._renderFrame = timestamp => this._animate(timestamp);
+    requestAnimationFrame(this._renderFrame);
   }
 
   _getInstrumentFamily(key) {
@@ -166,7 +164,7 @@ export class SceneManager {
 
   setQuality(quality, persist = true) {
     const profiles = {
-      low: { pixelRatio: 1, fps: 60, shadows: false },
+      low: { pixelRatio: 1, fps: 30, shadows: false },
       medium: { pixelRatio: 1.5, fps: 0, shadows: true },
       high: { pixelRatio: 2, fps: 0, shadows: true }
     };
@@ -176,7 +174,8 @@ export class SceneManager {
     this.pixelRatioLimit = profile.pixelRatio;
     this.minimumRenderInterval = profile.fps ? 1000 / profile.fps : 0;
     this.lastRenderTimestamp = 0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.pixelRatio));
+    this._resizeBuffer(this.container.clientWidth, this.container.clientHeight);
+    this._wakeStage?.();
     this.renderer.shadowMap.enabled = profile.shadows;
     this.frontWash.castShadow = profile.shadows;
     const shadowSize = quality === 'high' ? 2048 : 1024;
@@ -1287,6 +1286,7 @@ export class SceneManager {
 
   // Dynamically show or hide 3D instruments based on MIDI song assignment
   setVisibleInstruments(activeInstrumentNames) {
+    this._wakeStage();
     const activeSet = new Set(activeInstrumentNames);
     this.visibleInstrumentNames = activeSet;
 
@@ -1440,6 +1440,17 @@ export class SceneManager {
     }
   }
 
+  _resizeBuffer(width, height) {
+    if (!width || !height) return;
+    // A DPR cap alone still renders millions of pixels on a large display.
+    const budget = this.quality === 'low' ? 1280 * 720 : Infinity;
+    const ratio = Math.min(window.devicePixelRatio || 1, this.pixelRatioLimit, Math.sqrt(budget / (width * height)));
+    if (width === this._bufferWidth && height === this._bufferHeight && ratio === this.renderer.getPixelRatio()) return;
+    this._bufferWidth = width;
+    this._bufferHeight = height;
+    this.renderer.setDrawingBufferSize(width, height, ratio);
+  }
+
   _onResize() {
     // innerWidth can include the previous landscape canvas overflow on mobile.
     // CSS owns the canvas layout; only resize its drawing buffer here.
@@ -1453,31 +1464,28 @@ export class SceneManager {
       this.cameraController.setViewportAspect(this.camera.aspect);
     }
 
-    this.renderer.setSize(width, height, false);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioLimit));
+    this._resizeBuffer(width, height);
+    this._wakeStage();
   }
 
   _animate(timestamp = performance.now()) {
-    requestAnimationFrame((nextTimestamp) => this._animate(nextTimestamp));
+    requestAnimationFrame(this._renderFrame);
+    if (this._instrumentLayoutSignature === null && timestamp < this._showEmptyStageAt) return;
 
     const transport = window.app?.midiPlayer;
     if (transport?.isPlaying || this.cameraController.isTransitioning || (this._needsEffectWarmup && this.instrumentDetails.size)) {
       this._activeUntil = timestamp + 2000;
     }
     const idle = timestamp > this._activeUntil && !this.cameraController.autoRotate &&
-      !this.cameraController.directorMode && !this.stage.lightShowEnabled;
-    if (idle && timestamp - this.lastRenderTimestamp < 1000 / 20) return;
+      !this.cameraController.directorMode && !(this.stage.lightShowEnabled && this.stage.effectsEnabled);
+    const interval = idle ? (this.quality === 'low' ? 250 : 50) : this.minimumRenderInterval;
 
-    if (
-      this.minimumRenderInterval > 0 &&
-      timestamp - this.lastRenderTimestamp < this.minimumRenderInterval - 0.5
-    ) {
-      return;
-    }
     const elapsed = timestamp - this.lastRenderTimestamp;
-    this.lastRenderTimestamp = this.minimumRenderInterval && elapsed >= this.minimumRenderInterval
-      ? timestamp - (elapsed % this.minimumRenderInterval)
-      : timestamp;
+    if (elapsed < interval - 0.5) return;
+    // Preserve fractional frame time on high-refresh displays, but never
+    // accumulate a backlog when the GPU is slow or the tab has been hidden.
+    this.lastRenderTimestamp = interval && elapsed < 2 * interval - 0.5
+      ? this.lastRenderTimestamp + interval : timestamp;
 
     this.clock.update(timestamp);
     const delta = Math.min(this.clock.getDelta(), 0.05);
@@ -1578,7 +1586,7 @@ export class SceneManager {
     if (now < this._nextDetailUpdate) return;
     this._nextDetailUpdate = now + 200;
     const preset = this.cameraController.currentPreset;
-    const height = this.container.clientHeight;
+    const height = Math.min(this.container.clientHeight, this.renderer.domElement.height);
     for (const [key, detail] of this.instrumentDetails) {
       if (!detail.group.visible) continue;
       const focused = preset === key || preset?.startsWith(`${key}_`);

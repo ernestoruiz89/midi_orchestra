@@ -1,12 +1,21 @@
-import * as Tone from 'tone';
+import { useLightweightProfile } from '../deviceProfile.js';
+import { WorkletSynthesizer } from 'spessasynth_lib';
 import { CATALOG_IDS, CATALOG_PROGRAMS, SOLO_CATALOG } from './SoloCatalog.js';
 import { WOODWINDS } from './WoodwindParts.js';
 import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from './SoloParts.js';
-import Soundfont from 'soundfont-player';
-import { WorkletSynthesizer } from 'spessasynth_lib';
 
 const GLOBAL_EQ_STORAGE_KEY = 'midi_orchestra_global_equalizer';
 const GLOBAL_EQ_DEFAULTS = Object.freeze({ bass: 0, mid: 0, treble: 0 });
+
+// Scheduled events carry MIDI numbers. Web MIDI and live controls may also
+// supply scientific pitch names, without the Tone.js compatibility rack.
+function toMidi(note) {
+  if (typeof note === 'number') return note;
+  const pitch = /^([A-G])([#b]?)(-?\d+)$/i.exec(note);
+  if (!pitch) throw new TypeError('Invalid note: ' + note);
+  const semitone = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[pitch[1].toUpperCase()];
+  return 12 * (Number(pitch[3]) + 1) + semitone + (pitch[2] === '#' ? 1 : pitch[2] ? -1 : 0);
+}
 
 /**
  * General MIDI (GM) Standard Program Map
@@ -184,13 +193,10 @@ export class SoundEngine {
   constructor() {
     this.initialized = false;
     this.isLoadingSoundfonts = false;
-    this.soundfontsLoaded = false;
     this.masterVolume = 1.0;
     this.outputBoost = 1.15;
     this.globalEqualizer = this._loadGlobalEqualizer();
-    const reportedMemory = Number(navigator.deviceMemory) || 8;
-    const saveData = Boolean(navigator.connection?.saveData);
-    this.preferCompressedGmBank = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches || reportedMemory <= 4 || saveData;
+    this.preferCompressedGmBank = useLightweightProfile() || Boolean(navigator.connection?.saveData);
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
@@ -302,13 +308,22 @@ export class SoundEngine {
     if (this.initialized) return;
     // Autoplay can leave resume() pending until a user gesture. Each Play
     // must be able to resume the context from its own click handler.
-    await Tone.start();
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    this.audioContext ??= new AudioContext();
+    await this.audioContext.resume();
     if (this.initialized) return;
     this.initialized = true;
     if (!this.midiAccess) this.initWebMidi();
   }
 
   async _initializeFallback(ctx) {
+    const Tone = await import('./FallbackAudio.js');
+    // Reuse the context unlocked by the Play gesture, even after a slow or
+    // failed bank request. Dispose Tone's automatically created context.
+    if (!this.tone) {
+      Tone.setContext(ctx, true);
+      this.tone = Tone;
+    }
     // Master studio mastering effects rack
     this.limiter = new Tone.Limiter(-1).toDestination();
 
@@ -360,8 +375,6 @@ export class SoundEngine {
     // The destination volume is independent of the limiter graph, so apply
     // the configured startup master level explicitly.
     this.setMasterVolume(this.masterVolume);
-
-    await this._loadInitialSoundfonts(ctx);
   }
 
   /**
@@ -571,6 +584,7 @@ export class SoundEngine {
     'frenchHorn', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
     'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
   ]) {
+    const Tone = this.tone;
     this.nativeInputs ??= {};
 
     const percCompressorSet = new Set(['drums', 'bass', 'doubleBass', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'timpani', 'clap']);
@@ -642,7 +656,7 @@ export class SoundEngine {
    * Loads the same class of audio backend used by MIDI2JAM2: one complete GM
    * synthesizer and one coherent SoundFont for all 16 MIDI channels.
    */
-  async _loadUnifiedGmSynth(ctx, trackInfos = []) {
+  async _loadUnifiedGmSynth(nativeContext, trackInfos = []) {
     this._latestGmTracks = trackInfos;
     this._routeGmSynthChannels(trackInfos);
 
@@ -651,9 +665,6 @@ export class SoundEngine {
     if (this.gmSynthLoadPromise) return this.gmSynthLoadPromise;
 
     this.gmSynthLoadPromise = (async () => {
-      // Tone.js uses standardized-audio-context internally. AudioWorkletNode's
-      // browser constructor needs the underlying native BaseAudioContext.
-      const nativeContext = ctx?._nativeAudioContext || ctx?._nativeContext || ctx;
       if (!nativeContext?.audioWorklet) {
         throw new Error('AudioWorklet is not available in this browser');
       }
@@ -852,48 +863,6 @@ export class SoundEngine {
     });
   }
 
-  /**
-   * Load initial core Soundfonts for immediate playback
-   */
-  async _loadInitialSoundfonts(ctx) {
-    if (this.isLoadingSoundfonts || this.soundfontsLoaded) return;
-    this.isLoadingSoundfonts = true;
-
-    const coreSoundfonts = [
-      { name: 'acoustic_grand_piano', bus: 'piano' },
-      { name: 'electric_piano_1', bus: 'piano' },
-      { name: 'rock_organ', bus: 'hammond' },
-      { name: 'electric_guitar_clean', bus: 'guitar' },
-      { name: 'distortion_guitar', bus: 'guitar' },
-      { name: 'acoustic_guitar_steel', bus: 'acousticGuitar' },
-      { name: 'acoustic_guitar_nylon', bus: 'acousticGuitar' },
-      { name: 'electric_bass_finger', bus: 'bass' },
-      { name: 'slap_bass_1', bus: 'bass' },
-      { name: 'acoustic_bass', bus: 'doubleBass' },
-      { name: 'trumpet', bus: 'trumpet' },
-      { name: 'brass_section', bus: 'brass' },
-      { name: 'tenor_sax', bus: 'sax' },
-      { name: 'violin', bus: 'violin' },
-      { name: 'cello', bus: 'cello' },
-      { name: 'string_ensemble_1', bus: 'strings' },
-      { name: 'flute', bus: 'flute' },
-      { name: 'xylophone', bus: 'xylophone' },
-      { name: 'lead_1_square', bus: 'synth' },
-      { name: 'lead_2_sawtooth', bus: 'synth' }
-    ];
-
-    try {
-      const promises = coreSoundfonts.map(item => this._loadSingleSoundfont(ctx, item.name, item.bus));
-      await Promise.allSettled(promises);
-      this.soundfontsLoaded = true;
-      console.log('Core Studio Soundfonts successfully loaded!');
-    } catch (err) {
-      console.warn('Initial soundfonts load error:', err);
-    } finally {
-      this.isLoadingSoundfonts = false;
-    }
-  }
-
   _sampleKey(name, bus) {
     return soloFamily(bus) && bus.includes('_') ? bus + ':' + name : name;
   }
@@ -915,7 +884,7 @@ export class SoundEngine {
     this.loadingSoundfonts.add(key);
     const loadPromise = (async () => {
       const dest = this.nativeInputs[busName] || ctx.destination;
-      const player = await Soundfont.instrument(ctx, sfName, {
+      const player = await this.tone.Soundfont.instrument(ctx, sfName, {
         soundfont: 'FluidR3_GM',
         destination: dest
       });
@@ -941,7 +910,7 @@ export class SoundEngine {
       if (soloFamily(track.mixerId)) this.volumes[track.mixerId] ??= 1;
     }
     if (!this.initialized) return;
-    const ctx = Tone.getContext().rawContext;
+    const ctx = this.audioContext;
 
     const gmReady = await this._loadUnifiedGmSynth(ctx, trackInfos);
     if (gmReady) return;
@@ -954,6 +923,8 @@ export class SoundEngine {
     });
     await this._fallbackReady;
 
+    // Request only the current song's programs. Concurrent loads of a shared
+    // sample set are already deduplicated by _loadSingleSoundfont.
     const promises = trackInfos.map(track => {
       const gm = GM_PROGRAM_MAP[track.programNumber];
       if (!gm) return;
@@ -1235,6 +1206,7 @@ export class SoundEngine {
   }
 
   _buildSoloSynth(id) {
+    const Tone = this.tone;
     const family = soloFamily(id);
     if (SOLO_CATALOG[family] && SOLO_CATALOG[family].spot !== 'flute') {
       const pluck = SOLO_CATALOG[family].spot === 'guitar' || family === 'harpsichord';
@@ -1299,6 +1271,7 @@ export class SoundEngine {
   }
 
   _buildFallbackSynths() {
+    const Tone = this.tone;
     // Grand Piano: Rich acoustic partial harmonics with felt hammer attack
     this.synths.piano = new Tone.PolySynth(Tone.Synth, {
       oscillator: {
@@ -1430,7 +1403,7 @@ export class SoundEngine {
           this.activeMidiOutput.send([0xC0 | ch, program & 0x7F]);
           this.currentPrograms[ch] = program;
         }
-        const midiPitch = typeof note === 'number' ? note : Tone.Frequency(note).toMidi();
+        const midiPitch = toMidi(note);
         const velByte = Math.round(Math.max(1, Math.min(127, vel * 127)));
         this.activeMidiOutput.send([0x90 | ch, midiPitch, velByte]);
         return;
@@ -1443,7 +1416,7 @@ export class SoundEngine {
       // B. 1. Unified GM SoundFont synth (melodic presets + drum kits)
       if (this.gmSynthReady && this.gmSynth) {
         const ch = channel !== undefined ? (channel & 0x0F) : (instrument === 'drums' ? 9 : 0);
-        const midiPitch = typeof note === 'number' ? note : Tone.Frequency(note).toMidi();
+        const midiPitch = toMidi(note);
         const requestedTime = Number(time);
         const eventOptions = Number.isFinite(requestedTime) ? { time: requestedTime } : undefined;
 
@@ -1520,7 +1493,7 @@ export class SoundEngine {
       }
 
       if (sfPlayer) {
-        const audioCtx = Tone.getContext().rawContext;
+        const audioCtx = this.audioContext;
         const now = audioCtx.currentTime;
         const noteNode = sfPlayer.play(note, now, {
           // The application fader is already applied by the channel bus.
@@ -1536,7 +1509,7 @@ export class SoundEngine {
       }
 
       // B. 4. Oscillator synths (last-resort fallback)
-      const t = time || Tone.now();
+      const t = time || this.tone.now();
       const fallbackVelocity = this._getMidiVelocityGain(vel) * this._getMidiChannelGain(channel);
       if (baseInst === 'bass') {
         this.synths.bass.triggerAttack(note, t, fallbackVelocity);
@@ -1556,7 +1529,7 @@ export class SoundEngine {
     if (this.activeMidiOutput) {
       try {
         const ch = channel !== undefined ? (channel & 0x0F) : (instrument === 'drums' ? 9 : 0);
-        const midiPitch = typeof note === 'number' ? note : Tone.Frequency(note).toMidi();
+        const midiPitch = toMidi(note);
         this.activeMidiOutput.send([0x80 | ch, midiPitch, 0]);
         return;
       } catch (err) {}
@@ -1565,7 +1538,7 @@ export class SoundEngine {
     try {
       if (this.gmSynthReady && this.gmSynth) {
         const ch = channel !== undefined ? (channel & 0x0F) : (instrument === 'drums' ? 9 : 0);
-        const midiPitch = typeof note === 'number' ? note : Tone.Frequency(note).toMidi();
+        const midiPitch = toMidi(note);
         const requestedTime = Number(time);
         const eventOptions = Number.isFinite(requestedTime) ? { time: requestedTime } : undefined;
         this.gmSynth.noteOff(
@@ -1584,13 +1557,13 @@ export class SoundEngine {
       const key = `${instKey}_${note}`;
       const sfNode = this.activeSoundfontNodes[key];
       if (sfNode && typeof sfNode.stop === 'function') {
-        const audioCtx = Tone.getContext().rawContext;
+        const audioCtx = this.audioContext;
         sfNode.stop(audioCtx.currentTime + 0.05);
         delete this.activeSoundfontNodes[key];
         return;
       }
 
-      const t = time || Tone.now();
+      const t = time || this.tone.now();
       if (baseInst === 'bass') {
         this.synths.bass.triggerRelease(t);
       } else {
@@ -1609,7 +1582,7 @@ export class SoundEngine {
       piece = this.midiPitchToDrumPiece(pitchOrPiece);
     } else if (typeof pitchOrPiece === 'string' && !this.drumAudioBuffers[piece]) {
       try {
-        const midi = Tone.Frequency(pitchOrPiece).toMidi();
+        const midi = toMidi(pitchOrPiece);
         if (!isNaN(midi)) {
           piece = this.midiPitchToDrumPiece(midi);
         }
@@ -1631,7 +1604,7 @@ export class SoundEngine {
     if (!buffer) return;
 
     try {
-      const ctx = Tone.getContext().rawContext;
+      const ctx = this.audioContext;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
 
@@ -1719,7 +1692,7 @@ export class SoundEngine {
       this.gmMasterGain.gain.setTargetAtTime(this.masterVolume * this.outputBoost, now, 0.012);
     }
     if (this.limiter) {
-      Tone.getDestination().volume.rampTo(Tone.gainToDb(this.masterVolume * this.outputBoost), 0.05);
+      this.tone.getDestination().volume.rampTo(this.tone.gainToDb(this.masterVolume * this.outputBoost), 0.05);
     }
   }
 
@@ -1792,7 +1765,7 @@ export class SoundEngine {
     const anySolo = Object.values(this.solo).some(Boolean);
     for (const [instrument, channel] of Object.entries(this.channels)) {
       const silent = this.muted[instrument] || (anySolo && !this.solo[instrument]);
-      channel.volume.rampTo(silent ? -Infinity : Tone.gainToDb(this.volumes[instrument] ?? 1), 0.05);
+      channel.volume.rampTo(silent ? -Infinity : this.tone.gainToDb(this.volumes[instrument] ?? 1), 0.05);
     }
   }
 
@@ -1804,7 +1777,7 @@ export class SoundEngine {
     const ch = this.channels[instrument] || this.channels[baseInst];
     if (ch) {
       const isMuted = this.muted[instrument] || (!soloFamily(instrument) && this.muted[baseInst]);
-      const db = isMuted ? -Infinity : Tone.gainToDb(clamped);
+      const db = isMuted ? -Infinity : this.tone.gainToDb(clamped);
       ch.volume.rampTo(db, 0.05);
     }
   }
@@ -1822,7 +1795,7 @@ export class SoundEngine {
     const ch = this.channels[instrument] || this.channels[baseInst];
     if (!ch) return;
 
-    ch.volume.rampTo(level === 0 ? -Infinity : Tone.gainToDb(level), 0.05);
+    ch.volume.rampTo(level === 0 ? -Infinity : this.tone.gainToDb(level), 0.05);
   }
 
   setMute(instrument, isMuted) {
@@ -1832,7 +1805,7 @@ export class SoundEngine {
     const ch = this.channels[instrument] || this.channels[baseInst];
     if (ch) {
       const vol = this.volumes[instrument] !== undefined ? this.volumes[instrument] : (this.volumes[baseInst] ?? 0.85);
-      const db = (isMuted || (!soloFamily(instrument) && this.muted[baseInst])) ? -Infinity : Tone.gainToDb(vol);
+      const db = (isMuted || (!soloFamily(instrument) && this.muted[baseInst])) ? -Infinity : this.tone.gainToDb(vol);
       ch.volume.rampTo(db, 0.05);
     }
   }
@@ -1845,9 +1818,9 @@ export class SoundEngine {
     Object.keys(this.channels).forEach(inst => {
       let targetDb;
       if (anySolo) {
-        targetDb = this.solo[inst] ? Tone.gainToDb(this.volumes[inst]) : -Infinity;
+        targetDb = this.solo[inst] ? this.tone.gainToDb(this.volumes[inst]) : -Infinity;
       } else {
-        targetDb = this.muted[inst] ? -Infinity : Tone.gainToDb(this.volumes[inst]);
+        targetDb = this.muted[inst] ? -Infinity : this.tone.gainToDb(this.volumes[inst]);
       }
       this.channels[inst].volume.rampTo(targetDb, 0.05);
     });

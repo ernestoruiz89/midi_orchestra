@@ -154,6 +154,14 @@ To create a production build:
 npm run build
 ```
 
+## Performance on modest devices
+
+Small screens (up to 900 CSS pixels), coarse pointers, and browsers reporting up to four logical processors or up to 4 GB of memory default to **Low**. The graphics menu remembers the chosen quality. Low limits the 3D drawing buffer to 921,600 pixels, targets at most 30 FPS during playback and 4 FPS at rest, and disables shadows, beams and dust. The UI remains at the browser's normal resolution.
+
+The lightweight device profile also uses simpler curves on guitar, bass and harmonica fittings and selects the 8.4 MB SF3 bank on first playback. The graphics selector changes rendering settings independently of those device choices. Tone.js and per-program samples load only if the main GM engine fails.
+
+After building, run `node scripts/profile-mobile.mjs` to measure the first populated frame, page paint, idle rendering and full-band geometry with a 390 × 844 Chromium viewport and 4× CPU slowdown. This local test blocks external requests, uses a cold browser cache and excludes audio startup. Compare medians across several runs on the same computer. Set `TRACE_PATH` to save a Chromium trace. Run `node scripts/verify-lightweight.mjs` to check desktop sizing, accessible controls, solo piano and both audio engines.
+
 ## MIDI catalog
 
 **Search MIDI** next to **Demo Songs** searches the metadata in `server/catalog/` and any installed PDMX library. Searching never downloads music. The first playback of a remote catalog entry saves the selected file in the server library. Subsequent plays and shared links reuse that copy across visitors, restarts, and deployments. Open the source link on a result to check credits and usage terms.

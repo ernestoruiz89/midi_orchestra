@@ -116,8 +116,9 @@ export class Harmonica3D {
       shell.add(mesh);
       return mesh;
     };
+    const bevels = scene.userData.sceneManager?.isMobilePerformanceMode ? 1 : 2;
     const box = (x, y, z, w, h, d, radius, mat) =>
-      add(new RoundedBoxGeometry(w, h, d, 2, radius), mat, x, y, z);
+      add(new RoundedBoxGeometry(w, h, d, bevels, radius), mat, x, y, z);
     box(0, 0, -0.054, 1.04, 0.082, 0.165, 0.01, pear);
     box(0, 0, 0.045, 0.87, 0.078, 0.06, 0.003, dark);
     for (let i = 0; i <= 10; i++) {

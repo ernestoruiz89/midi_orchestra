@@ -239,20 +239,33 @@ export class Stage {
       { x: 1.15, z: 3.2, target: [1.15, 1.25, 2.30], color: 0xffeedd, intensity: 34, penumbra: 0.65, name: 'harmonica_spot' }
     ];
 
+    // All fixtures share the same geometry. Only aim, color and intensity vary.
+    const yokeGeometry = new THREE.CylinderGeometry(0.12, 0.12, 0.2, 12);
+    const headGeometry = new THREE.CylinderGeometry(0.14, 0.18, 0.35, 16);
+    const lensGeometry = new THREE.CircleGeometry(0.145, 20);
+    const beamGeom = new THREE.ConeGeometry(1, 1, 24, 12, true);
+    beamGeom.translate(0, -0.5, 0);
+    const beamColors = new Float32Array(beamGeom.attributes.position.count * 3);
+    for (let i = 0; i < beamGeom.attributes.position.count; i++) {
+      const t = THREE.MathUtils.clamp(-beamGeom.attributes.position.getY(i), 0, 1);
+      beamColors.fill(Math.sin(Math.PI * t) * 0.65, i * 3, i * 3 + 3);
+    }
+    beamGeom.setAttribute('color', new THREE.BufferAttribute(beamColors, 3));
+
     spotConfigs.forEach((cfg) => {
       const spotGroup = new THREE.Group();
       spotGroup.position.set(cfg.x, 6.3, cfg.z);
 
       // Fixture Yoke & Housing
-      const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 12), this.spotHousingMaterial);
+      const yoke = new THREE.Mesh(yokeGeometry, this.spotHousingMaterial);
       spotGroup.add(yoke);
 
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.35, 16), this.spotHousingMaterial);
+      const head = new THREE.Mesh(headGeometry, this.spotHousingMaterial);
       head.position.y = -0.22;
       spotGroup.add(head);
 
       const lens = new THREE.Mesh(
-        new THREE.CircleGeometry(0.145, 20),
+        lensGeometry,
         new THREE.MeshBasicMaterial({ color: cfg.color, toneMapped: false, side: THREE.DoubleSide })
       );
       lens.rotation.x = Math.PI / 2;
@@ -281,17 +294,6 @@ export class Stage {
       spotGroup.add(spotLight);
 
       // Volumetric Faux-Light Beam Cone
-      const beamGeom = new THREE.ConeGeometry(1, 1, 24, 12, true);
-      beamGeom.translate(0, -0.5, 0);
-      // Additive vertex shading fades the ends instead of a hard solid cone.
-      const beamColors = new Float32Array(beamGeom.attributes.position.count * 3);
-      for (let i = 0; i < beamGeom.attributes.position.count; i++) {
-        const t = THREE.MathUtils.clamp(-beamGeom.attributes.position.getY(i), 0, 1);
-        const fade = Math.sin(Math.PI * t) * 0.65;
-        beamColors.set([fade, fade, fade], i * 3);
-      }
-      beamGeom.setAttribute('color', new THREE.BufferAttribute(beamColors, 3));
-
       const beamMat = new THREE.MeshBasicMaterial({
         color: cfg.color,
         transparent: true,

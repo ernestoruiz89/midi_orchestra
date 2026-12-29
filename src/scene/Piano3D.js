@@ -48,10 +48,6 @@ export class Piano3D {
     this._buildKeyboardChassis();
     this._build88Keys();
 
-    if (this.tier === 1) {
-      this._buildGrandPiano();
-    }
-
     if (this.hasStand) {
       this._buildDoubleTierXStand();
       if (this.tier === 1) {
@@ -1970,6 +1966,8 @@ export class Piano3D {
     this.group.userData.isGrandPiano = isGrand;
 
     if (isGrand) {
+      // The concert body, strings and bench are only used for solo piano.
+      if (!this.grandPianoGroup) this._buildGrandPiano();
       // Hide electronic stage keyboard workstation & stand
       if (this.keyboardBody) this.keyboardBody.visible = false;
       if (this.standGroup) this.standGroup.visible = false;
