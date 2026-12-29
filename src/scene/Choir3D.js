@@ -59,10 +59,8 @@ export class Choir3D {
     this.notes = [];
     this.time = 0;
     this.reset();
-    // Keep the stage footprint available for layout while loading the faces.
-    for (const s of this.singers) s.body.parent.visible = false;
     this.ready = this._loadFaces().catch(error => {
-      if (this.group.parent) console.error('Unable to load the choir faces', error);
+      if (this.group.parent) console.warn('Using built-in choir faces. Detailed models unavailable.', error);
     });
   }
 
@@ -73,19 +71,31 @@ export class Choir3D {
     if (!this.group.parent) return; // Another file was opened while loading.
     configureStageLighting(scene);
     const brows = [0x653925, 0x482516, 0x995532, 0x824328, 0x905630, 0x613423, 0x4a2618, 0x8b5032];
-    this.singers.forEach((s, i) => {
-      s.face = scene.getObjectByName('face' + i);
+    // Validate all eight replacements before removing any built-in faces.
+    const models = this.singers.map((_, i) => {
+      const face = scene.getObjectByName('face' + i);
       const hair = scene.getObjectByName('hair' + i);
-      s.face.material.userData.browColor = new THREE.Color(brows[i]);
-      s.face.material.onBeforeCompile = skinLighting;
-      s.face.material.alphaTest = 0.26;
-      s.face.material.alphaToCoverage = true;
-      s.face.material.color.setScalar([0.94, 1, 0.68, 0.86, 0.92, 0.72, 1, 0.88][i]);
+      if (!face?.material?.map?.image || !hair?.material || (face.morphTargetInfluences?.length ?? 0) < 4) {
+        throw new Error('Incomplete choir model for singer ' + i);
+      }
+      face.material.userData.browColor = new THREE.Color(brows[i]);
+      face.material.onBeforeCompile = skinLighting;
+      face.material.alphaTest = 0.26;
+      face.material.alphaToCoverage = true;
+      face.material.color.setScalar([0.94, 1, 0.68, 0.86, 0.92, 0.72, 1, 0.88][i]);
       hair.material.alphaTest = 0.18;
       hair.material.alphaToCoverage = true;
       hair.material.roughness = 0.89;
-      s.head.add(s.face, hair);
-      s.body.parent.visible = true;
+      return { face, hair };
+    });
+    this.singers.forEach((s, i) => {
+      const preview = s.face;
+      const { face, hair } = models[i];
+      s.head.remove(preview);
+      preview.geometry.dispose();
+      preview.material.dispose();
+      s.face = face;
+      s.head.add(face, hair);
     });
     this.update(0);
   }
@@ -185,7 +195,6 @@ export class Choir3D {
       s.body.scale.y = 1 + breath * 0.0023;
       s.head.rotation.set(0.045 + (0.14 - 0.15 * s.open) * glance - s.open * 0.09 - s.lift * 0.055,
         Math.sin(t * 0.69 + phase) * 0.065, 0.028 * Math.sin(t * 1.04 + phase));
-      if (!s.face) continue;
       const blinkTime = (t + phase + 0.8) % (3.23 + 0.243 * i);
       const blink = Math.max(0, 1 - Math.abs(blinkTime - 0.084) / 0.084);
       const weights = s.face.morphTargetInfluences;

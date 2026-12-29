@@ -22,7 +22,7 @@ import { Whistle3D } from './Whistle3D.js';
 import { Triangle3D } from './Triangle3D.js';
 import { BongoCongas3D } from './BongoCongas3D.js';
 import { Timbales3D } from './Timbales3D.js';
-import { Violin3D } from './Violin3D.js';
+import { Violin3D, Viola3D } from './Violin3D.js';
 import { Cello3D } from './Cello3D.js';
 import { DoubleBass3D } from './DoubleBass3D.js';
 import { Flute3D } from './Flute3D.js';
@@ -74,10 +74,7 @@ export const instrumentFactories = {
     const instrument = new Bass3D(scene);
     return instrument;
   },
-  doubleBass: (scene) => {
-    const instrument = new DoubleBass3D(scene);
-    return instrument;
-  },
+  doubleBass: scene => new DoubleBass3D(scene),
   trumpet: (scene) => {
     const instrument = new Trumpet3D(scene);
     return instrument;
@@ -94,14 +91,9 @@ export const instrumentFactories = {
     const instrument = new Clarinet3D(scene);
     return instrument;
   },
-  violin: (scene) => {
-    const instrument = new Violin3D(scene);
-    return instrument;
-  },
-  cello: (scene) => {
-    const instrument = new Cello3D(scene);
-    return instrument;
-  },
+  violin: scene => new Violin3D(scene),
+  viola: scene => new Viola3D(scene),
+  cello: scene => new Cello3D(scene),
   flute: (scene) => {
     const instrument = new Flute3D(scene);
     return instrument;
@@ -241,30 +233,9 @@ export const instrumentFactories = {
     instrument.group.visible = false;
     return instrument;
   },
-  violin_2: (scene) => {
-    const instrument = new Violin3D(scene);
-    instrument.group.position.set(-5.1, 1.30, -2.6);
-    instrument.group.rotation.set(0.12, Math.PI * 0.18, -0.06);
-    instrument.varnishMaterial.color.setHex(0x421d0d); // Dark Antique Violin
-    instrument.group.visible = false;
-    return instrument;
-  },
-  cello_2: (scene) => {
-    const instrument = new Cello3D(scene);
-    instrument.group.position.set(-3.7, 1.15, -1.6);
-    instrument.group.rotation.set(0.14, Math.PI * 0.18, -0.05);
-    instrument.varnishMaterial.color.setHex(0x522210); // Darker vintage varnish
-    instrument.group.visible = false;
-    return instrument;
-  },
-  doubleBass_2: (scene) => {
-    const instrument = new DoubleBass3D(scene);
-    instrument.group.position.set(-3.1, 1.25, -0.35);
-    instrument.group.rotation.set(0.12, Math.PI * 0.16, -0.04);
-    instrument.varnishMaterial.color.setHex(0x421808); // Dark antique varnish
-    instrument.group.visible = false;
-    return instrument;
-  },
+  violin_2: scene => new Violin3D(scene, true),
+  cello_2: scene => new Cello3D(scene, true),
+  doubleBass_2: scene => new DoubleBass3D(scene, true),
   flute_2: (scene) => {
     const instrument = new Flute3D(scene);
     instrument.group.position.set(2.3, 1.30, 2.4);

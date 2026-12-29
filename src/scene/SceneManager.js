@@ -1,4 +1,5 @@
 import { woodwindFamily } from '../audio/WoodwindParts.js';
+import { soloFamily } from '../audio/SoloParts.js';
 import { StageShadows } from './StageShadows.js';
 import { configureStageLighting } from './StageLighting.js';
 import * as THREE from 'three';
@@ -110,7 +111,7 @@ export class SceneManager {
   }
 
   syncAssignedInstruments(instrumentNames) {
-    const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key) || woodwindFamily(key)));
+    const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key) || soloFamily(key)));
     const removed = [];
     for (const [key, instrument] of Object.entries(this.allInstruments)) {
       if (assigned.has(key)) continue;
@@ -123,7 +124,7 @@ export class SceneManager {
     releaseInstruments(removed, this.scene);
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
-      const factory = instrumentFactories[key] ?? instrumentFactories[woodwindFamily(key)];
+      const factory = instrumentFactories[key] ?? instrumentFactories[soloFamily(key)];
       const instrument = factory(this.scene);
       configureStageLighting(instrument.group, this.shadowDepth);
       instrument.group.userData.instrumentKey = key;
@@ -220,7 +221,8 @@ export class SceneManager {
       doubleBass: { width: 1.85, depth: 1.45, priority: 82 },
       cello: { width: 1.8, depth: 1.4, priority: 80 },
       flute: { width: 1.85, depth: 1.05, priority: 56 },
-      violin: { width: 1.7, depth: 1.1, priority: 62 },
+      violin: { width: 1.84, depth: 0.82, priority: 62 },
+      viola: { width: 1.84, depth: 0.86, priority: 63 },
       trumpet: { width: 1.65, depth: 1.05, priority: 54 },
       trombone: { width: 1.7, depth: 1.5, priority: 56 },
       tuba: { width: 1.8, depth: 1.5, priority: 53 },
@@ -506,8 +508,6 @@ export class SceneManager {
     this._needsEffectWarmup = true;
     const soloKeyboard = activeKeys.length === 1 && ['piano', 'hammond', 'pipeOrgan', 'vibraphone'].includes(activeKeys[0]);
     const sections = ['strings', 'brass', 'choir'].filter(key => activeKeys.includes(key));
-    const windsOnly = activeKeys.every(woodwindFamily);
-    const centerStage = soloKeyboard || windsOnly || sections.length === activeKeys.length;
     const pianoInst = this.allInstruments['piano'];
     if (pianoInst && typeof pianoInst.setGrandPianoMode === 'function') {
       pianoInst.setGrandPianoMode(soloKeyboard);
@@ -523,6 +523,8 @@ export class SceneManager {
     const alcoves = sections.map(key => units.find(unit => unit.family === key));
     const featured = [...alcoves, organ].filter(Boolean);
     const remaining = units.filter(unit => unit !== drumUnit && !featured.includes(unit));
+    const soloRow = !drumUnit && !organ && remaining.length > 0 && remaining.every(unit => soloFamily(unit.family));
+    const centerStage = soloKeyboard || soloRow || sections.length === activeKeys.length;
 
     // Dedicated percussion section: timbales, congas/bongos, cabasa, tambourine, maracas, guiro, whistle, triangle, timpani, clap, tubularBells
     const percussionFamilies = ['timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'timpani', 'clap', 'tubularBells'];
@@ -715,7 +717,7 @@ export class SceneManager {
 
     const melodicUnits = remaining.filter(unit => !percussionFamilies.includes(unit.family));
     const keyboards = melodicUnits.filter(unit => ['piano', 'hammond', 'synth', 'xylophone', 'vibraphone', 'accordion'].includes(unit.family));
-    const strings = melodicUnits.filter(unit => ['violin', 'cello', 'doubleBass', 'harp'].includes(unit.family));
+    const strings = melodicUnits.filter(unit => ['violin', 'viola', 'cello', 'doubleBass', 'harp'].includes(unit.family));
     const electricGuitars = melodicUnits.filter(unit => unit.family === 'guitar');
     const acousticGuitars = melodicUnits.filter(unit => unit.family === 'acousticGuitar');
     const banjos = melodicUnits.filter(unit => unit.family === 'banjo');
@@ -814,12 +816,12 @@ export class SceneManager {
       if (this.stage && typeof this.stage.setRiserVisible === 'function') {
         this.stage.setRiserVisible(false);
       }
-      if (windsOnly) {
+      if (soloRow) {
         // Keep independent instruments side by side with stable positions
-        // during rests. Each stand sits on the floor without a shared riser.
-        const widths = units.map(unit => ({ flute: 1.23, clarinet: 0.64 }[unit.family] ?? unit.width));
+        // during rests. Leave room for each bow to travel in both directions.
+        const widths = remaining.map(unit => ({ flute: 1.23, clarinet: 0.64 }[unit.family] ?? unit.width));
         let edge = -widths.reduce((sum, width) => sum + width, 0) / 2;
-        units.forEach((unit, i) => {
+        remaining.forEach((unit, i) => {
           const x = edge + widths[i] / 2;
           placements.set(unit.id, { x, z: 0.15, y: this.instrumentHomeTransforms.get(unit.id).y });
           edge += widths[i];
@@ -968,7 +970,7 @@ export class SceneManager {
     if (!centerStage) this._resolveInstrumentCollisions(units, placements);
     // Reserve opposite wings for the first two shells. Place any additional
     // backdrops upstage, with enough space for a pipe case beside the choir.
-    if (!centerStage) {
+    if (!centerStage || (soloRow && featured.length)) {
       const rear = featured.slice(2);
       // Test the gaps in the rear row, including instruments already placed
       // behind the riser, before committing to a position for each backdrop.
@@ -1175,7 +1177,7 @@ export class SceneManager {
 
         gsap.killTweensOf(instrument.group.position);
         // Never slide a full ensemble or a pipe case through the band.
-        if (animate && !windsOnly && !featured.includes(unit)) {
+        if (animate && !soloRow && !featured.includes(unit)) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,
@@ -1339,6 +1341,7 @@ export class SceneManager {
       sax: 'trumpet',
       clarinet: 'flute',
       violin: 'violin',
+      viola: 'violin',
       cello: 'cello',
       flute: 'flute',
       xylophone: 'drum',

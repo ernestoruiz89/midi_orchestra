@@ -1,4 +1,4 @@
-import { woodwindFamily } from '../audio/WoodwindParts.js';
+import { soloFamily } from '../audio/SoloParts.js';
 import { DemoSongs } from '../audio/DemoSongs.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
 import { i18n } from '../i18n/I18nManager.js';
@@ -475,7 +475,7 @@ export class UIManager {
         const inst = btn.dataset.inst;
         const allInsts = [
           'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
-          'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
+          'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'viola', 'cello', 'flute',
           'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
           'harp', 'harmonica', 'accordion', 'recorder', 'clap'
@@ -1026,6 +1026,7 @@ export class UIManager {
       { id: 'sax', label: isEs ? '🎷 Saxofón Tenor/Alto' : '🎷 Tenor/Alto Saxophone' },
       { id: 'clarinet', label: isEs ? '🪵 Clarinete' : '🪵 Clarinet' },
       { id: 'violin', label: isEs ? '🎻 Violín de Concierto' : '🎻 Concert Violin' },
+      { id: 'viola', label: i18n.t('camera.viola') },
       { id: 'cello', label: isEs ? '🎻 Violonchelo de Concierto' : '🎻 Concert Cello' },
       { id: 'flute', label: isEs ? '🪈 Flauta Travesera' : '🪈 Concert Flute' },
       { id: 'recorder', label: isEs ? '🪈 Flauta Dulce Barroca' : '🪈 Baroque Recorder' },
@@ -1309,8 +1310,8 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const wind = woodwindFamily(preset) ? preset.replace(/_closeup$/, '') : null;
-      const framedInstrument = wind || preset.match(/^(hammond|pipeOrgan|choir|strings|brass|vibraphone)(?=_|$)/)?.[0];
+      const solo = soloFamily(preset) ? preset.replace(/_closeup$/, '') : null;
+      const framedInstrument = solo || preset.match(/^(hammond|pipeOrgan|choir|strings|brass|vibraphone)(?=_|$)/)?.[0];
       if (framedInstrument && !this.sceneManager.allInstruments[framedInstrument]) {
         this._selectCameraPreset('overview');
       } else if (piano && !this.sceneManager.allInstruments[piano]) {
@@ -1341,12 +1342,12 @@ export class UIManager {
     };
   }
 
-  // Create numbered controls only for additional wind channels in the score.
+  // Create numbered controls only for additional solo channels in the score.
   // Keep the translated part of each label separate from its instance number.
-  _ensureWindControls(ids) {
+  _ensureSoloControls(ids) {
     const buttons = [];
     for (const id of ids) {
-      const family = woodwindFamily(id);
+      const family = soloFamily(id);
       if (!family || id === family || this.dom.mixerVuBars[id]) continue;
       const number = id.split('_')[1];
       const button = document.querySelector(`[data-preset="${family}"]`);
@@ -1393,7 +1394,7 @@ export class UIManager {
   _applyActiveInstruments(activeInstrumentsList) {
     const activeList = activeInstrumentsList || this.midiPlayer.getActiveInstruments();
     const activeSet = new Set(activeList);
-    this._ensureWindControls(activeList);
+    this._ensureSoloControls(activeList);
 
     // 1. Arrange assigned instruments once per song/assignment. Dynamic
     // visibility during rests must not cause the stage to keep reshuffling.

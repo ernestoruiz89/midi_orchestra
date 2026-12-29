@@ -45,6 +45,10 @@ With Vite running, use `node scripts/verify-brass.mjs` to check the mechanics, M
 
 ## Orchestral strings
 
+General MIDI programs 40, 41 and 42 select a solo violin, viola and cello, respectively. They use the section's instrument models and animated bows. Each MIDI channel gets its own player, camera and mixer strip.
+
+Acoustic Bass (32) and Contrabass (43) use a double bass with sloping shoulders, geared tuners and four strings tuned in fourths. The strings vibrate individually for pizzicato. Notes longer than 1.8 seconds use the bow.
+
 General MIDI String Ensemble 1 and 2 (programs 48 and 49, counting from zero) share a dedicated stage with four floating violins, two violas and two cellos. Each track retains its MIDI channel and sound. Choose **Strings** in **MIDI Track Mapping** to assign a different track. The toolbar includes **Strings**, **Violins**, **Violas**, **Cellos** and **Bow detail**.
 
 Name ensemble tracks **Violins I**, **Violins II**, **Violas** and **Cellos** to assign individual pairs. The player distributes unnamed tracks by average pitch. With one unnamed track, the whole section plays together and splits into parts for chords. The display moves out-of-range notes by octaves while preserving the original audio.
@@ -61,7 +65,9 @@ Notes control the singers’ jaw movement, lip rounding and breathing. Timed kar
 
 The player loads [the facial models](public/models/choir/singers.glb) only when the choir is assigned. The eight heads, expression targets and materials are adapted from [MakeHuman core data](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) and [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) under [CC0](https://www.makehumancommunity.org/about/license.html). The robes, folders and risers are built in [ChoirWardrobe.js](src/scene/ChoirWardrobe.js).
 
-With Vite running, use `node scripts/verify-choir.mjs` to check assignment, facial animation, karaoke timing, independent releases, audio routing and playback controls.
+The singers appear immediately with lightweight animated faces. Once all eight detailed models are ready, they take over the current expressions. The built-in faces keep singing if the download or decoding fails.
+
+With Vite running, use `node scripts/verify-choir.mjs` to check delayed and failed downloads, assignment, facial animation, karaoke timing, independent releases, audio routing and playback controls.
 
 ## Hammond B-3
 

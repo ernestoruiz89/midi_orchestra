@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeStaticMeshes } from './StaticMeshes.js';
+import { choirPreview } from './ChoirPreview.js';
 
 const TAU = Math.PI * 2;
 const cloth = (color, roughness = 0.8, metalness = 0) =>
@@ -232,7 +233,9 @@ export function buildChoir(group) {
     const head = new THREE.Group();
     head.position.set(0, 1.458, 0.004);
     oval(head, shadow, 0, 0.146, 0.013, 0.085, 0.118, 0.099);
+    const face = choirPreview(i, skin.color);
+    head.add(face);
     body.add(head);
-    return { body, head, phase: i * 2.399, face: null, open: 0, round: 0 };
+    return { body, head, phase: i * 2.399, face, open: 0, round: 0 };
   });
 }

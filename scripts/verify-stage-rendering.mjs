@@ -259,11 +259,12 @@ kit.group.traverse(mesh => {
   if (mesh.material === kit.cymbalMaterial) cymbals.push(mesh);
 });
 assert.equal(cymbals.length, 8);
-// The violin plates share the full-resolution geometry, even in stage view.
-const plate = violin.topBelly.geometry;
-let plates = 0;
-violin.group.traverse(mesh => { if (mesh.geometry === plate) plates++; });
-assert.equal(plates, 2);
+// The solo uses the same batched wood geometry and separate bow as the section.
+assert.equal(violin.players.length, 1);
+const { body, bow } = violin.players[0];
+const plate = body.children.find(mesh => mesh.receiveShadow && mesh.material.vertexColors).geometry;
+assert.ok(plate.getAttribute('position').count > 50000);
+assert.ok(bow.children.length > 0);
 let released = 0;
 plate.addEventListener('dispose', () => released++);
 releaseInstruments([kit, violin], scene);

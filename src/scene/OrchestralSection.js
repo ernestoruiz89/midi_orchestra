@@ -55,8 +55,12 @@ export class OrchestralSection {
 
   _divide() {
     const parts = new Map();
-    for (const n of this.notes) {
-      const seats = this.seats.get(n.track) ?? [0, 1, 2, 3, 4, 5, 6, 7];
+    // One bow follows the last attack, returning to the previous held
+    // pitch on release. A full section distributes simultaneous voices.
+    const sounding = this.players.length === 1 ? this.notes.slice(-1) : this.notes;
+    const allSeats = this.players.map(p => p.seat);
+    for (const n of sounding) {
+      const seats = this.seats.get(n.track) ?? allSeats;
       const key = seats.join(',');
       if (!parts.has(key)) parts.set(key, { seats, voices: [] });
       parts.get(key).voices.push(n);

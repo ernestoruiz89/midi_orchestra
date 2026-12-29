@@ -28,12 +28,52 @@ try {
   await page.setViewport({ width: 1280, height: 760 });
   await page.goto(process.env.TEST_URL || 'http://localhost:5173/', { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => window.app?.midiPlayer.duration > 0);
+  // Hold the detailed faces until after the first note, then deliver a
+  // corrupt asset on reassignment. Neither may leave empty risers.
+  await page.setCacheEnabled(false);
+  await page.setRequestInterception(true);
+  let requests = 0;
+  page.on('request', request => {
+    if (!request.url().endsWith('/models/choir/singers.glb')) return request.continue();
+    if (++requests === 1) return;
+    if (requests === 2) return request.respond({ status: 200, contentType: 'model/gltf-binary', body: 'invalid glTF' });
+    return request.continue();
+  });
+  const pending = page.waitForRequest(req => req.url().endsWith('/models/choir/singers.glb'));
   await page.evaluate(bytes => app.midiPlayer.loadMidiData(new Uint8Array(bytes).buffer, 'Choir test.mid'), [...score.toArray()]);
+  const request = await pending;
+  const checkPreview = () => page.evaluate(() => {
+    const { sceneManager: s } = app;
+    const c = s.allInstruments.choir;
+    c.onNoteOn(65, 0.8, 0, -1, 4);
+    c.update(0.15);
+    s.renderer.render(s.scene, s.camera);
+    const visible = new Set();
+    c.group.traverseVisible(obj => visible.add(obj));
+    return c.singers.filter(({ face, body, head, open }) => {
+      if (!visible.has(body) || !visible.has(face) || face.parent !== head ||
+          !face.name.startsWith('choir-preview-') || open <= 0.2 ||
+          face.morphTargetInfluences[0] !== open) return false;
+      // A bad blend can collapse every head even when the meshes are visible.
+      let top = -Infinity;
+      const vertex = head.position.clone();
+      for (let i = 0; i < face.geometry.attributes.position.count; i++) {
+        face.getVertexPosition(i, vertex);
+        top = Math.max(top, vertex.y);
+      }
+      return top > 0.22;
+    }).length;
+  });
+  assert.equal(await checkPreview(), 8);
+  await request.continue();
   const result = await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
     const c = s.allInstruments.choir;
     await c.ready;
     const mouths = c.singers.map(singer => singer.face.morphTargetInfluences);
+    const uninterrupted = mouths.every(w => w[0] > 0.2) &&
+      !c.group.getObjectByName('choir-preview-0');
+    c.reset();
     const closed = () => mouths.every(w => w[0] < 0.005 && w[1] < 0.005);
     const atRest = closed();
     p._processEventsWindow(-0.1, 0.15, { audio: false });
@@ -56,10 +96,10 @@ try {
     const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.style.display !== 'none').length;
     const buttons = visible('[data-preset^="choir"]'), strips = visible('.mixer-strip[data-inst="choir"]');
     p.stop();
-    return { atRest, attack, vowels, geometry, active, overlap, buttons, strips, reset: closed(), assigned: p.getActiveInstruments() };
+    return { uninterrupted, atRest, attack, vowels, geometry, active, overlap, buttons, strips, reset: closed(), assigned: p.getActiveInstruments() };
   });
   assert.deepEqual(result, {
-    atRest: true, attack: true, vowels: true, geometry: true,
+    uninterrupted: true, atRest: true, attack: true, vowels: true, geometry: true,
     active: [false, false, true, true, true, true, true, true], overlap: true,
     buttons: 3, strips: 1, reset: true, assigned: ['choir']
   });
@@ -110,10 +150,15 @@ try {
   await page.select('.inst-select[data-track-index]', 'flute');
   assert.equal(await page.evaluate(() => Boolean(app.sceneManager.allInstruments.choir)), false);
   await page.select('.inst-select[data-track-index]', 'choir');
+  await page.evaluate(() => app.sceneManager.allInstruments.choir.ready);
+  assert.equal(requests, 2);
+  assert.equal(await checkPreview(), 8);
+  await page.select('.inst-select[data-track-index]', 'flute');
+  await page.select('.inst-select[data-track-index]', 'choir');
   assert.equal(await page.evaluate(async () => {
     const c = app.sceneManager.allInstruments.choir;
     await c.ready;
-    return c.singers.filter(s => s.face).length;
+    return c.singers.filter(s => s.face.material.map?.image).length;
   }), 8);
   assert.deepEqual(await page.evaluate(() => {
     const { midiPlayer: p } = app;
@@ -125,7 +170,7 @@ try {
     return p.trackInfos.map(t => t.instrument);
   }), ['choir', 'choir', 'choir', 'choir', 'sax', 'flute']);
   assert.deepEqual(errors, []);
-  console.log('Verified choir mapping, eight animated faces, SATB, vowels, overlaps, karaoke, audio, transport and reassignment.');
+  console.log('Verified eight singing previews during delayed and failed loads, detailed face replacement, SATB, karaoke, playback and reassignment.');
 } finally {
   await browser.close();
 }
