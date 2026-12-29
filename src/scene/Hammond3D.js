@@ -1,4 +1,4 @@
-import { organMaterials } from './OrganCase.js';
+import { organMaterials } from './OrganMaterials.js';
 import { OrganConsole, expressionShoe, manualBed, manual, pedalboard } from './OrganConsole.js';
 import { buildHammondCase } from './HammondCase.js';
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import midi from '@tonejs/midi';
 import puppeteer from 'puppeteer';
-import { instrumentFactories } from '../src/scene/InstrumentFactory.js';
+import { instrumentFactories, prepareInstrumentModels } from '../src/scene/InstrumentFactory.js';
 
 const models = {
   marimba: [12, 60], glockenspiel: [9, 79], steelDrums: [114, 72], celesta: [8, 72], harpsichord: [6, 60],
@@ -14,6 +14,7 @@ const models = {
   oboe: [68, 62], recorder: [74, 73], bassoon: [70, 34], englishHorn: [69, 55],
   piccolo: [72, 74], harmonica: [22, 64], guitar: [27, 54], acousticGuitar: [25, 52], bass: [34, 31]
 };
+await prepareInstrumentModels(Object.keys(models));
 const make = kind => instrumentFactories[kind](new THREE.Scene());
 const step = (model, frames) => { for (let i = 0; i < frames; i++) model.update(1/60); };
 const keyTravel = (wind, index) => wind.keys.find(key => key.index === index).travel;
@@ -176,9 +177,9 @@ if (!process.argv.includes('--models')) {
       await page.setViewport({ width, height });
       await page.waitForFunction(() => Math.abs(app.sceneManager.camera.aspect - innerWidth/innerHeight) < 0.01);
       for (const [kind,[program,pitch]] of Object.entries(models)) {
-        const stats = await page.evaluate(([kind, program, pitch]) => {
+        const stats = await page.evaluate(async ([kind, program, pitch]) => {
           const { midiPlayer: p, sceneManager: s } = app;
-          p._processTracks({ tracks: [{ channel: 0, instrument: { number: program },
+          await p._processTracks({ tracks: [{ channel: 0, instrument: { number: program },
             notes: [{ midi: pitch, time: 0, duration: 4, velocity: 0.9 }] }] });
           p._emitVisibleInstruments(0, true);
           s.cameraController.setPreset('overview', 0);
@@ -211,7 +212,7 @@ if (!process.argv.includes('--models')) {
     const combined = await page.evaluate(async programs => {
       const { midiPlayer:p, sceneManager:s, uiManager:ui, soundEngine:sound, i18n } = app;
       const ids = Object.keys(programs);
-      p._processTracks({tracks:ids.map((id,i)=>({
+      await p._processTracks({tracks:ids.map((id,i)=>({
         channel: i >= 9 ? i+1 : i, instrument:{number:programs[id]},
         notes:[{midi:72,time:0,duration:5,velocity:0.72}]
       }))});

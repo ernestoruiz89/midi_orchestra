@@ -91,7 +91,7 @@ for (const [name, number, channel, expected] of [
   ['Piano', 11, 1, 'vibraphone'], ['Vibraphone', 13, 0, 'xylophone'],
   ['Marimba', 12, 3, 'marimba'], ['Vibes', 11, 9, 'drums']
 ]) {
-  player._processTracks({ tracks: [{ name, instrument: { number }, channel, notes: [hit(channel === 9 ? 36 : 60, 0)] }] });
+  await player._processTracks({ tracks: [{ name, instrument: { number }, channel, notes: [hit(channel === 9 ? 36 : 60, 0)] }] });
   assert.deepEqual(player.getActiveInstruments(), [expected]);
   if (expected === 'vibraphone') assert.equal(player.trackInfos[0].programNumber, 11);
 }
@@ -144,17 +144,17 @@ try {
     return [audio.gmChannelBuses.slice(0, 3), reset, p.playbackRate, v.score.poses.length];
   }), [['vibraphone', 'vibraphone', 'xylophone'], true, 0.5, 5]);
   await page.waitForFunction(() => app.sceneManager.allInstruments.vibraphone.pedalTravel > 0.5);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const { sceneManager: s, midiPlayer: p } = app;
     p.stop();
     s.cameraController.setPreset('vibraphone_closeup', 0);
-    p.setTrackInstrument(0, 'piano');
-    p.setTrackInstrument(1, 'piano');
+    await p.setTrackInstrument(0, 'piano');
+    await p.setTrackInstrument(1, 'piano');
   });
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { sceneManager: s, midiPlayer: p } = app;
     const removed = !s.allInstruments.vibraphone && s.cameraController.currentPreset === 'overview';
-    p.setTrackInstrument(2, 'vibraphone');
+    await p.setTrackInstrument(2, 'vibraphone');
     return [removed, p.trackInfos[2].programNumber, s.allInstruments.vibraphone.score.hits.has(81)];
   }), [true, 11, true]);
   for (const [width, height] of [[1280, 720], [390, 844]]) {

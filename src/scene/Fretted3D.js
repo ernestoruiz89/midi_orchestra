@@ -86,7 +86,7 @@ function resetString(s) {
 }
 
 export class Fretted3D {
-  constructor(scene, kind, { index = 1 } = {}) {
+  constructor(scene, kind, buildBody, { index = 1 } = {}) {
     this.kind = kind;
     this.index = index;
     this.layout = fretLayout(kind);
@@ -103,7 +103,7 @@ export class Fretted3D {
     this.root.add(model);
     this.group.add(this.root);
     scene.add(this.group);
-    this.bodyMaterial = buildFretted(model, this.layout, index, scene.userData.sceneManager?.isMobilePerformanceMode);
+    this.bodyMaterial = buildFretted(model, this.layout, index, buildBody, scene.userData.sceneManager?.isMobilePerformanceMode);
     this.strings = tuning.map((_, i) => wire(model, this.layout, i));
 
     const pick = new THREE.Shape();

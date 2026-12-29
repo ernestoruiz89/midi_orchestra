@@ -53,7 +53,7 @@ assert.equal(startup.gmChannelBuses[9], 'drums');
   const track = (channel, number, time) => ({
     channel, instrument: { number }, notes: [{ midi: 60, time, duration: 1, velocity: 0.8 }]
   });
-  split._processTracks({ tracks: [
+  await split._processTracks({ tracks: [
     { channel: 5, notes: [], controlChanges: { 7: [{ time: 0, value: 1 }] } },
     track(1, 0, 0), track(2, 4, 15), track(5, 0, 0.5), track(1, 0, 6)
   ] });
@@ -77,9 +77,9 @@ assert.equal(startup.gmChannelBuses[9], 'drums');
   ]);
   split.isPlaying = false;
   split.setPianoLayout('auto');
-  split.setTrackInstrument(2, 'piano');
+  await split.setTrackInstrument(2, 'piano');
   assert.deepEqual(split.getActiveInstruments(), ['piano']);
-  split.setTrackInstrument(3, 'violin');
+  await split.setTrackInstrument(3, 'violin');
   assert.deepEqual(split.getActiveInstruments(), ['piano', 'violin']);
 }
 
@@ -98,7 +98,7 @@ assert.equal(startup.gmChannelBuses[9], 'drums');
   percussion.onNoteOff = (id, pitch, name, force, model) => hits.push(['off', id, model]);
   const hit = (midi, time) => ({ midi, time, duration: 0.1, velocity: 0.8 });
   const kit = (number, ...notes) => ({ channel: 9, instrument: { number }, notes });
-  percussion._processTracks({ tracks: [kit(0, hit(54, 1), hit(83, 11), hit(38, 22))] });
+  await percussion._processTracks({ tracks: [kit(0, hit(54, 1), hit(83, 11), hit(38, 22))] });
   assert.deepEqual(percussion.getVisibleInstruments(1), ['tambourine']);
   assert.deepEqual(percussion.getVisibleInstruments(6), []);
   assert.deepEqual(percussion.getVisibleInstruments(11), ['jingleBells']);
@@ -114,9 +114,9 @@ assert.equal(startup.gmChannelBuses[9], 'drums');
   assert.equal(percussion.instrumentActivity.jingleBells, 0.8);
   percussion._processEventsWindow(12, 23);
   assert.deepEqual(hits.slice(-3), [['prepare', 'drums'], ['on', 'drums', 'drums'], ['off', 'drums', 'drums']]);
-  percussion._processTracks({ tracks: [kit(56, hit(54, 0)), kit(127, hit(83, 0))] });
+  await percussion._processTracks({ tracks: [kit(56, hit(54, 0)), kit(127, hit(83, 0))] });
   assert.deepEqual(percussion.getActiveInstruments(), ['drums']);
-  percussion._processTracks({ tracks: [
+  await percussion._processTracks({ tracks: [
     { channel: 0, instrument: 'piano', notes: [hit(54, 0), hit(83, 0)] },
     { channel: 1, instrument: 'tambourine', notes: [hit(54, 0)] },
     { channel: 2, instrument: 'tambourine', notes: [hit(54, 14)] }

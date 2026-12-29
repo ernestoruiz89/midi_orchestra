@@ -156,6 +156,12 @@ npm run build
 
 ## Performance on modest devices
 
+The player reads the MIDI, applies saved track assignments and identifies percussion notes before requesting any instrument models. Each model has a dynamic import in `src/scene/InstrumentFactory.js`. Multiple tracks using the same model share a download, even when they have separate positions, colours or controls. A soloist loads its own geometry and shared helpers. An orchestral section loads the parts it plays.
+
+The player waits for the required modules before replacing the scene. Changing an assignment loads any missing model and reuses modules already loaded in the current tab. Switching songs releases the previous instruments' scene resources. A late download cannot replace a newer selection.
+
+Run `node scripts/verify-instrument-loading.mjs` to build the production bundle and compare actual Chromium requests with the expected modules and their dependencies. The test uses local synthetic MIDI data and covers saved assignments, percussion, repeated instruments, rapid switches and failed downloads.
+
 Small screens (up to 900 CSS pixels), coarse pointers, and browsers reporting up to four logical processors or up to 4 GB of memory default to **Low**. The graphics menu remembers the chosen quality. Low limits the 3D drawing buffer to 921,600 pixels, targets at most 30 FPS during playback and 4 FPS at rest, and disables shadows, beams and dust. The UI remains at the browser's normal resolution.
 
 The lightweight device profile also uses simpler curves on guitar, bass and harmonica fittings and selects the 8.4 MB SF3 bank on first playback. The graphics selector changes rendering settings independently of those device choices. Tone.js and per-program samples load only if the main GM engine fails.

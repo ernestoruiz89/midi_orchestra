@@ -1,3 +1,4 @@
+import { pistonDetails } from './PistonDetails.js';
 import * as THREE from 'three';
 
 export class TrumpetModel {
@@ -19,6 +20,7 @@ export class TrumpetModel {
       metalness: 0.0
     });
     this._buildTrumpet();
+    pistonDetails(this, 'trumpet');
   }
 
   _buildTrumpet() {

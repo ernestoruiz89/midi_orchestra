@@ -109,14 +109,14 @@ try {
   assert.equal(await page.evaluate(() => Boolean(app.sceneManager.allInstruments.hammond)), false);
   // Program-zero imports often include only a track name. Lower comes
   // first here to exercise the register heuristic independently of order.
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
     p.trackInstrumentOverrides = {};
     const tracks = ['B-3', 'Hammond', 'Hammond'].map((name, i) => ({
       name, channel: i, instrument: { number: i === 2 ? 19 : 0 },
       notes: [{ midi: [55, 71, 60][i], time: 0, duration: 2, velocity: 0.5 }]
     }));
-    p._processTracks({ tracks });
+    await p._processTracks({ tracks });
     p._processEventsWindow(-1, 0.1, { audio: false });
     const h = s.allInstruments.hammond;
     let finite = true;

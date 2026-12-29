@@ -1,8 +1,5 @@
 import * as THREE from 'three';
 import { buildWoodwind } from './WoodwindModels.js';
-import { recorderFingering } from './RecorderModel.js';
-import { oboeFingering, HALF_HOLE } from './OboeModel.js';
-import { fluteFingering } from './FluteModel.js';
 import { AirIntakeEffect } from './AirIntakeEffect.js';
 import { BellWaves } from './BellWaves.js';
 
@@ -21,46 +18,11 @@ const MODELS = {
 };
 
 // Effect distances are local metres before the stage scale is applied.
-const reedWave = radius => ({ radius, thickness: 0.0023, tubular: true, color: 0xffdf79, duration: 0.51, travel: -0.123, growth: 2.55 });
-const WIND_MECHANICS = {
-  recorder: { chart: recorderFingering, intake: { distance: 0.049, count: 8 }, wave: { ...reedWave(0.017), thickness: 0.00117, travel: -0.057 } },
-  oboe: { chart: oboeFingering, intake: { distance: 0.094 }, wave: reedWave(0.034) },
-  englishHorn: { chart: oboeFingering, intake: { distance: 0.116 }, wave: reedWave(0.022) },
-  piccolo: { chart: fluteFingering, intake: { outwardDirection: new THREE.Vector3(0.62, 0, 0.78), distance: 0.12 },
-    wave: { ...reedWave(0.014), travel: -0.114, thickness: 0.0016, growth: 3.72 } },
-  bassoon: { chart: bassoonFingering, intake: { distance: 0.13, count: 8 }, wave: { ...reedWave(0.042), travel: 0.18 } }
-};
-
-function bassoonFingering(n) {
-  while (n < 34) n += 12;
-  while (n > 82) n -= 12;
-  const whisper = 1 << 12, lowF = 1 << 13, lowE = 1 << 14;
-  const lowD = 1 << 15, lowC = 1 << 16, lowB = 1 << 17, lowBb = 1 << 18;
-  const cs = 1 << 6, eb = 1 << 7, fs = 1 << 8, gs = 1 << 9, bb = 1 << 10, highA = 1 << 11;
-  if (n <= 41) {
-    let mask = 63 | lowF;
-    if (n <= 40) mask |= lowE;
-    if (n <= 39) mask |= lowD;
-    if (n <= 37) mask |= lowC;
-    if (n <= 35) mask |= lowB;
-    if (n === 34) mask |= lowBb;
-    if (n === 37) mask |= cs;
-    if (n === 39) mask |= eb;
-    return n >= 40 ? mask | whisper : mask;
-  }
-  const low = [63 | fs | lowF, 63, 63 | gs, 31, 31 | bb, 15, 7, 7 | lowD | cs, 3, 5, 1, 0];
-  if (n < 54) return whisper | low[n - 42];
-  if (n < 57) return whisper | HALF_HOLE | low[n - 54] | (n === 55 ? eb : 0);
-  if (n < 63) return low[n - 54];
-  return [59, 61 | eb, 29 | eb, 30 | eb | bb, 15 | HALF_HOLE | eb | whisper | lowF,
-    39 | HALF_HOLE | eb | whisper, 39 | highA | cs | eb, 31 | highA | cs | eb | lowF,
-    15 | highA | cs, 7 | highA, 7 | highA | cs, 3 | highA, 5 | highA | eb,
-    1 | highA, highA | eb, 30 | highA | bb, 14 | highA | eb, 38 | highA | eb,
-    39 | highA | eb, 31 | highA | eb][n - 63];
-}
+export const reedWave = radius => ({ radius, thickness: 0.0023, tubular: true, color: 0xffdf79, duration: 0.51, travel: -0.123, growth: 2.55 });
+export const HALF_HOLE = 1 << 20;
 
 export class Woodwind3D {
-  constructor(scene, kind, { chart, intake, wave, finish } = WIND_MECHANICS[kind]) {
+  constructor(scene, kind, { chart, intake, wave, finish, build, addCup }) {
     this.fingering = chart;
     this.kind = kind;
     this.group = new THREE.Group();
@@ -68,7 +30,7 @@ export class Woodwind3D {
     this.group.position.y = kind === 'piccolo' || kind === 'flute' ? 1.42 : 1.28;
     scene.add(this.group);
     const [length, size] = MODELS[kind];
-    const { body, keys } = buildWoodwind(kind, finish);
+    const { body, keys } = buildWoodwind(kind, finish, build, addCup);
     this.keys = keys;
     this.root = new THREE.Group();
     this.root.scale.setScalar(size / length);

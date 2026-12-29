@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { AnimatedSolo, vec, satin, sharp, fold, timber, tau } from './AnimatedSolo.js';
-import { polished } from './PolishedMetal.js';
+import { AnimatedSolo, fold, vec, satin, tau } from './AnimatedSolo.js';
 
 const up = vec(0,1,0);
 const hot = new THREE.Color(0xffb328);
-const steelHeight = r => 0.925 + 0.227*(r/0.48)**2;
 
 export class Mallet3D extends AnimatedSolo {
   constructor(scene,kind) {
@@ -14,75 +12,9 @@ export class Mallet3D extends AnimatedSolo {
     this.low = this.pan ? 60 : this.large ? 36 : 67;
     this.head = this.pan ? 0.026 : this.large ? 0.024 : 0.014;
     this.bars = [];
-    if (this.pan) this.buildPan();
-    else this.buildBars();
+    this.buildBody();
     this.mallets = Array.from({length:this.large ? 4 : 2},(_,i)=>this.mallet(i));
     this.finish();
-  }
-
-  buildBars() {
-    const large = this.large, count = large ? 61 : 32;
-    const steps = large ? 36 : 19;
-    const span = large ? 2.56 : 1.22, w = span/steps;
-    const top = large ? 0.99 : 0.91;
-    const rail = timber(large ? 0x55201b : 0x143352,'x');
-    const tube = polished(0xd49046);
-    let slot = 0;
-    for (let i=0;i<count;i++) {
-      const pitch = this.low+i, black = sharp(pitch);
-      const x = -span/2 + w*(slot+(black ? 0 : 0.5));
-      if (!black) slot++;
-      const t = (x+span/2)/span;
-      const len = large ? 0.535-0.326*t : 0.245-0.119*t;
-      const z = (black ? -1 : 1)*(len/2+0.009);
-      const y = top + (black ? 0.028 : 0);
-      const mat = large ? timber(black ? 0x823321 : 0xa74923,'z') : polished(black ? 0x99b7d6 : 0xeaf5ff);
-      const bar = this.box(mat,x,y-0.013,z,w-0.005,0.026,len,0.004,this.root);
-      bar.castShadow = true;
-      this.keys.push({bar,x,y,z,base:mat.color.clone()});
-      for (const dir of [-1,1]) {
-        const pin = z+dir*len*0.285;
-        this.oval(large ? this.ebony : this.gold,x,y,pin,0.005,0.0028,0.005);
-      }
-      if (large) {
-        const bottom = top - 0.14 - 0.675*Math.pow(2,-i/19);
-        const r = 0.032-0.012*t;
-        this.lathe(tube,x,0,z,[[bottom,0],[bottom,r],[y-0.059,r],[y-0.058,r-0.003],[y-0.11,r-0.003]],undefined,20);
-        for (const h of [bottom+0.009,y-0.074]) this.ring(this.gold,x,h,z,r,0.002).rotation.x = Math.PI/2;
-      }
-    }
-    for (const side of [-1,1]) {
-      const a = large ? 0.565 : 0.277, b = large ? 0.239 : 0.155;
-      const length = Math.hypot(span,a-b);
-      for (const [h,depth,mat] of [[-0.071,0.082,rail],[-0.04,0.005,this.gold],[-0.103,0.004,this.gold]]) {
-        const beam = this.box(mat,0,top+h,side*(a+b)/2,length,depth,0.03,0.002);
-        beam.rotation.y = side*Math.atan((a-b)/span);
-      }
-      for (const pos of [0.22,0.78]) {
-        const y = top+(side===1 ? -0.031 : -0.004);
-        this.rod(this.dark,vec(-span/2,y,side*a*pos),vec(span/2,y,side*b*pos),0.006);
-      }
-      const x = side*(span/2+0.025), d = side < 0 ? a : b;
-      this.box(rail,x,top-0.058,0,0.064,0.115,2*d+0.061,0.014);
-      for (const z of [-d,d]) this.oval(this.gold,x,top,z,0.012,0.008,0.012);
-      if (!large) continue;
-      this.box(this.dark,x,0.12,0,0.072,0.069,d*1.88,0.011);
-      for (const s of [-1,1]) {
-        this.rod(this.ebony,vec(x,0.12,s*d*0.66),vec(x,0.92,s*d*0.55),0.029);
-        this.rod(this.steel,vec(x,0.6,s*d*0.61),vec(x,0.87,s*d*0.556),0.03);
-        this.ring(this.dark,x,0.053,s*d*0.82,0.037,0.016).rotation.y = Math.PI/2;
-        this.rod(this.steel,vec(x,0.105,s*d*0.82),vec(x,0.05,s*d*0.82),0.017);
-      }
-    }
-    if (large) {
-      this.rod(this.ebony,vec(-1.3,0.24,0),vec(1.3,0.24,0),0.026);
-      this.rod(this.steel,vec(-1.3,0.24,0),vec(0,0.87,0),0.012);
-      this.rod(this.steel,vec(1.3,0.24,0),vec(0,0.87,0),0.012);
-    } else {
-      this.box(rail,0,top-0.116,0,span,0.025,0.39,0.006);
-      this.tripod(0,0.79);
-      for (const x of [-0.48,0.48]) this.rod(this.steel,vec(0,0.57,0),vec(x,0.78,0),0.012);
-    }
   }
 
   tripod(x,y) {
@@ -93,31 +25,6 @@ export class Mallet3D extends AnimatedSolo {
       this.rod(this.steel,vec(x,0.28,0),vec(x+dx,0.02,z),0.013);
       this.rod(this.steel,vec(x,0.1,0),vec(x+dx*0.65,0.11,z*0.65),0.007);
       this.oval(this.dark,x+dx,0.021,z,0.034,0.021,0.034);
-    }
-  }
-
-  buildPan() {
-    const skirt = polished(0x176188);
-    this.lathe(skirt,0,0,0,[[0.84,0.479],[0.853,0.484],[1.15,0.484],[1.152,0.477],[0.844,0.477]],undefined,72);
-    const dish = Array.from({length:33},(_,i)=>[steelHeight(i*0.015),i*0.015]);
-    this.lathe(polished(0x748ea4),0,0,0,dish.reverse(),undefined,88);
-    for (const h of [0.847,0.865,1.13,1.152]) this.ring(this.steel,0,h,0,0.483,0.006).rotation.x = Math.PI/2;
-    for (const x of [-0.542,0.542]) {
-      this.tripod(x,1.21);
-      this.rod(this.steel,vec(x,1.185,0),vec(x*0.89,1.072,0),0.011);
-      this.oval(this.gold,x,1.209,0,0.026,0.026,0.026);
-    }
-    // Three concentric registers. The outer and middle notes advance by fifths.
-    for (let i=0;i<29;i++) {
-      const j = Math.floor(i/12), r = [0.38,0.212,0.082][j];
-      const theta = j === 2 ? i*tau/5 : ((i*7)%12)*tau/12;
-      const x = r*Math.sin(theta), z = r*Math.cos(theta);
-      const w = [0.087,0.05,0.036][j], d = [0.098,0.071,0.048][j];
-      const y = steelHeight(r);
-      const mat = polished(0xc2dbe7);
-      const bar = this.oval(mat,x,y+0.009,z,w,0.016,d,this.root);
-      bar.rotation.set(-Math.atan(0.454*r/0.48**2),theta,0,'YXZ');
-      this.keys.push({bar,x,y:y+0.025,z,base:mat.color.clone()});
     }
   }
 

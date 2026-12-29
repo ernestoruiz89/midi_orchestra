@@ -91,9 +91,9 @@ try {
   for (const [width, height] of [[1280, 720], [390, 844]]) {
     await page.setViewport({ width, height });
     await page.waitForFunction(() => Math.abs(app.sceneManager.camera.aspect - innerWidth / innerHeight) < 0.01);
-    assert.ok(await page.evaluate(() => {
+    assert.ok(await page.evaluate(async () => {
       const { midiPlayer: p, sceneManager: s } = app;
-      p._processTracks({ tracks: [53, 70].map(midi => ({
+      await p._processTracks({ tracks: [53, 70].map(midi => ({
         channel: 0, instrument: { number: 65 }, notes: [{ midi, time: 0, duration: 4, velocity: 0.7 }]
       })) });
       s.cameraController.setPreset('overview', 0);

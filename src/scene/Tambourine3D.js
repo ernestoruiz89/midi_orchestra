@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import gsap from 'gsap';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { JinglePercussion } from './JinglePercussion.js';
 
 /**
  * Tambourine3D: Professional Concert Studio Tambourine
@@ -10,30 +10,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * - Floating beside the drum kit (hi-hat / left wing)
  * - Dynamic physical strike/shake animation, jingle oscillation, and sparkle bursts
  */
-export class Tambourine3D {
-  constructor(scene, { jingleBells = false } = {}) {
-    this.scene = scene;
-    this.group = new THREE.Group();
+export class Tambourine3D extends JinglePercussion {
+  constructor(scene) {
+    super(scene, 0.88, 0.16);
+  }
 
-    // Floating left wing alongside drum kit
-    this.group.position.set(-1.15, 1.08, 0.10);
-    this.group.rotation.set(jingleBells ? 1.08 : 0.88, 0.22, -0.18);
-
-    this.radius = jingleBells ? 0.128 : 0.16;
-    this.tambourineModel = new THREE.Group();
-    this.group.add(this.tambourineModel);
-    this.jingles = [];
-    this.sparkleParticles = [];
-
-    if (jingleBells) {
-      this._buildJingleBells();
-    } else {
-      this._buildMaterials();
-      this._buildTambourine();
-    }
-    this._buildParticles();
-
-    this.scene.add(this.group);
+  buildBody() {
+    this._buildMaterials();
+    this._buildTambourine();
   }
 
   _buildMaterials() {
@@ -166,160 +150,6 @@ export class Tambourine3D {
     root.add(grip);
   }
 
-  // MIDI 83: open leather-covered bow with a turned handle and slotted bells.
-  _buildJingleBells() {
-    const root = this.tambourineModel;
-    const radius = this.radius;
-    const end = radius / Math.SQRT2;
-    const brass = new THREE.MeshStandardMaterial({ color: 0xffc958, roughness: 0.24, metalness: 0.68 });
-    const leather = new THREE.MeshStandardMaterial({ color: 0x9c251b, roughness: 0.56 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0xaa592d, roughness: 0.38 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x231006, roughness: 0.8 });
-    const bow = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.012, 10, 48, Math.PI * 1.5)
-        .rotateZ(-Math.PI / 4).rotateX(-Math.PI / 2),
-      leather
-    );
-    const grip = [
-      [0.016, -end], [0.017, -0.075], [0.014, -0.065], [0.016, -0.045], [0.018, 0],
-      [0.016, 0.045], [0.014, 0.065], [0.017, 0.075], [0.016, end]
-    ].map(([r, y]) => new THREE.Vector2(r, y));
-    const handle = new THREE.Mesh(new THREE.LatheGeometry(grip, 20), wood);
-    handle.rotation.z = Math.PI / 2;
-    handle.position.z = end;
-    bow.castShadow = handle.castShadow = true;
-    root.add(bow, handle);
-
-    const mounts = [-end, end].map(x => new THREE.CylinderGeometry(0.019, 0.019, 0.016, 20)
-      .rotateZ(Math.PI / 2).translate(x, 0, end));
-    const shells = [];
-    const slots = [];
-    const r = 0.027;
-    for (let i = 0; i < 9; i++) {
-      const angle = (i - 1) * Math.PI / 6;
-      const place = geometry => geometry.translate(radius, 0, 0).rotateY(angle);
-      mounts.push(place(new THREE.CylinderGeometry(0.005, 0.006, 0.017, 10).translate(0, 0.012, 0)));
-      shells.push(
-        place(new THREE.SphereGeometry(r, 24, 16)),
-        place(new THREE.TorusGeometry(r, 0.0015, 6, 24).rotateX(Math.PI / 2))
-      );
-      // Follow the curved face with a dark slit terminating in round vents.
-      slots.push(place(new THREE.TorusGeometry(r, 0.0013, 6, 16, 1.8).rotateZ(Math.PI / 2 - 0.9)));
-      for (const side of [-1, 1]) {
-        slots.push(place(new THREE.CircleGeometry(0.004, 12)
-          .rotateX(-Math.PI / 2).translate(0, r + 0.0002, 0).rotateZ(side * 0.9)));
-      }
-    }
-
-    // Batch the row so the bells stay visible even at the stage's lowest detail.
-    const row = new THREE.Group();
-    const bells = new THREE.Mesh(mergeGeometries(shells), brass);
-    bells.castShadow = true;
-    row.add(bells, new THREE.Mesh(mergeGeometries(slots), dark));
-    row.position.y = 0.038;
-    root.add(new THREE.Mesh(mergeGeometries(mounts), brass), row);
-    this.jingles.push({ mesh: row, baseY: row.position.y, rotationScale: 0.08 });
-  }
-
-  _buildParticles() {
-    const pCount = 14;
-    const pGeom = new THREE.SphereGeometry(0.004, 6, 6);
-    const pMat = new THREE.MeshBasicMaterial({
-      color: 0xfff2aa,
-      transparent: true,
-      opacity: 0
-    });
-
-    for (let i = 0; i < pCount; i++) {
-      const p = new THREE.Mesh(pGeom, pMat.clone());
-      p.visible = false;
-      this.group.add(p);
-      this.sparkleParticles.push({
-        mesh: p,
-        vel: new THREE.Vector3()
-      });
-    }
-  }
-
-  onNoteOn(midiPitch = 54, velocity = 0.8) {
-    const vel = Math.max(0.2, Math.min(1.0, velocity));
-
-    if (this.tambourineModel) {
-      gsap.killTweensOf(this.tambourineModel.position);
-      gsap.killTweensOf(this.tambourineModel.rotation);
-
-      // Dynamic strike tilt & wrist shake
-      const shakeAngle = 0.28 * vel;
-      const strikeDip = 0.035 * vel;
-
-      gsap.timeline()
-        .to(this.tambourineModel.position, {
-          y: -strikeDip,
-          z: -strikeDip * 0.5,
-          duration: 0.045,
-          ease: 'power4.in'
-        })
-        .to(this.tambourineModel.rotation, {
-          x: -shakeAngle * 0.8,
-          z: shakeAngle,
-          duration: 0.045,
-          ease: 'power4.in'
-        }, '<')
-        .to(this.tambourineModel.position, {
-          y: strikeDip * 0.7,
-          z: strikeDip * 0.3,
-          duration: 0.09,
-          ease: 'power2.out'
-        })
-        .to(this.tambourineModel.rotation, {
-          x: shakeAngle * 0.5,
-          z: -shakeAngle * 0.6,
-          duration: 0.09,
-          ease: 'power2.out'
-        }, '<')
-        .to(this.tambourineModel.position, {
-          y: 0,
-          z: 0,
-          duration: 0.22,
-          ease: 'elastic.out(1.2, 0.4)'
-        })
-        .to(this.tambourineModel.rotation, {
-          x: 0,
-          z: 0,
-          duration: 0.22,
-          ease: 'elastic.out(1.2, 0.4)'
-        }, '<');
-    }
-
-    // Jingles rattle animation
-    this.jingles.forEach((j, idx) => {
-      gsap.killTweensOf(j.mesh.position);
-      gsap.killTweensOf(j.mesh.rotation);
-
-      const offset = (Math.random() - 0.5) * 0.005 * vel;
-      const rot = (Math.random() - 0.5) * 0.45 * vel * (j.rotationScale ?? 1);
-
-      gsap.to(j.mesh.position, {
-        y: j.baseY + offset,
-        duration: 0.06,
-        yoyo: true,
-        repeat: 3,
-        ease: 'power1.inOut'
-      });
-      gsap.to(j.mesh.rotation, {
-        x: rot,
-        y: rot,
-        duration: 0.06,
-        yoyo: true,
-        repeat: 3,
-        ease: 'power1.inOut'
-      });
-    });
-
-    // Trigger bright sparkle burst from jingles
-    this._triggerSparkles(vel);
-  }
-
   updateDetail(camera, height, focused) {
     if (!this.head) return;
     // Three renders the entire opaque scene a second time for transmission.
@@ -334,47 +164,5 @@ export class Tambourine3D {
     if (close === optical) return;
     this.headMaterial.transmission = close ? 0.35 : 0;
     this.headMaterial.opacity = close ? 0.92 : 0.92 * (1 - 0.35);
-  }
-
-  onNoteOff() {
-    // Staccato auxiliary instrument
-  }
-
-  _triggerSparkles(vel) {
-    this.sparkleParticles.forEach((p, idx) => {
-      const angle = (idx / this.sparkleParticles.length) * Math.PI * 2 + Math.random() * 0.3;
-      const r = this.radius + Math.random() * 0.04;
-      p.mesh.position.set(
-        Math.cos(angle) * r,
-        (Math.random() - 0.5) * 0.03,
-        Math.sin(angle) * r
-      );
-      p.mesh.material.opacity = 0.85 * vel;
-      p.mesh.visible = true;
-
-      p.vel.set(
-        Math.cos(angle) * (0.04 + Math.random() * 0.06),
-        0.04 + Math.random() * 0.06,
-        Math.sin(angle) * (0.04 + Math.random() * 0.06)
-      );
-
-      gsap.killTweensOf(p.mesh.material);
-      gsap.to(p.mesh.material, {
-        opacity: 0,
-        duration: 0.35 + Math.random() * 0.15,
-        ease: 'power2.out',
-        onComplete: () => {
-          p.mesh.visible = false;
-        }
-      });
-    });
-  }
-
-  update(delta) {
-    this.sparkleParticles.forEach(p => {
-      if (p.mesh.visible) {
-        p.mesh.position.addScaledVector(p.vel, delta * 2.0);
-      }
-    });
   }
 }

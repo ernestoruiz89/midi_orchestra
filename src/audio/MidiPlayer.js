@@ -52,6 +52,18 @@ function handPercussionModel(kit, pitch) {
   return null;
 }
 
+function percussionAccessory(pitch) {
+  if (pitch === 39) return 'clap';
+  if (pitch === 56) return 'cowbell';
+  if (pitch >= 60 && pitch <= 64) return 'congas';
+  if (pitch >= 65 && pitch <= 68) return 'timbales';
+  if (pitch === 69) return 'cabasa';
+  if (pitch === 70) return 'maracas';
+  if (pitch === 71 || pitch === 72) return 'whistle';
+  if (pitch === 73 || pitch === 74) return 'guiro';
+  if (pitch === 80 || pitch === 81) return 'triangle';
+}
+
 // A score can put each hand or voice on its own track and MIDI channel.
 // Keep the original fader numbering even when those tracks share the keys.
 function assignTrackInstances(tracks, pianoLayout) {
@@ -216,6 +228,10 @@ export class MidiPlayer {
     this._activeInstruments = [];
     this._controllerEvents = [];
     this._playRequest = 0;
+    this._songRevision = 0;
+    this._trackRequests = new Map();
+    this.onPrepareInstruments = null;
+    this.onModelLoadError = null;
     this.onResetVisuals = null;
     this.trackInfos = [];
     this.totalNoteCount = 0;
@@ -289,20 +305,13 @@ export class MidiPlayer {
   /**
    * Load MIDI from ArrayBuffer or raw binary string
    */
-  async loadMidiData(arrayBuffer, name = 'Imported Song') {
+  async loadMidiData(arrayBuffer, name = 'Imported Song', signal) {
+    if (signal?.aborted) return false;
     this.stop();
 
     try {
       const midi = new Midi(arrayBuffer);
-      this.loadSongPreset(name);
-      this.midiData = midi;
-      this.songName = midi.name || name;
-      this.duration = midi.duration || 0;
-      this.bpm = midi.header.tempos.length > 0 ? Math.round(midi.header.tempos[0].bpm) : 120;
-
-      // Extract and map all tracks
-      this.karaokeFrame = null;
-      this._processTracks(midi);
+      if (!await this._processTracks(midi, { fileName: name, signal })) return false;
 
       try {
         this.karaokeData = KaraokeParser.parse(arrayBuffer);
@@ -335,11 +344,22 @@ export class MidiPlayer {
     }
   }
 
-  _processTracks(midi) {
-    this.events = [];
-    this.trackInfos = [];
-    const legacyMixer = this._legacyWindMixer;
-    this._legacyWindMixer = null;
+  // Build the new routing off-stage. An import may take longer than a second
+  // song selection, so keep the current song, mixer and models together until
+  // all the constructors for the winning request are available.
+  async _processTracks(midi, { fileName, signal, reset = false } = {}) {
+    if (signal?.aborted) return false;
+    const revision = ++this._songRevision;
+    this._trackRequests.clear();
+    const preset = reset ? {} : fileName ? readSongPreset(fileName) : null;
+    const pianoLayout = preset ? (PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto') : this.pianoLayout;
+    const overrides = preset ? Object.fromEntries(
+      Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
+        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds'))
+    ) : { ...this.trackInstrumentOverrides };
+    const events = [];
+    const trackInfos = [];
+    const legacyMixer = preset?.mixer?.volumes?.woodwinds != null ? preset.mixer : null;
     const legacyWinds = [];
 
     let totalNoteCount = 0;
@@ -354,14 +374,14 @@ export class MidiPlayer {
     midi.tracks.forEach((track, index) => {
       let channel = track.channel !== undefined ? track.channel : 0;
       const program = Number.isInteger(track.programNumber) ? track.programNumber : track.instrument?.number;
-      let override = this.trackInstrumentOverrides?.[index];
+      let override = overrides?.[index];
       const wasSection = override === 'woodwinds';
       if (wasSection) {
         // Migrate saved assignments without changing a known wind timbre.
         const inferred = woodwindProgram(track.name || track.instrument?.name);
         override = program >= 68 && program <= 73
           ? GM_PROGRAM_TO_INSTRUMENT[program] : GM_PROGRAM_TO_INSTRUMENT[inferred] ?? 'flute';
-        this.trackInstrumentOverrides[index] = override;
+        overrides[index] = override;
       }
       if (override) channel = override === 'drums' ? 9 : (channel === 9 ? 0 : channel);
 
@@ -371,7 +391,7 @@ export class MidiPlayer {
       Object.entries(track.controlChanges || {}).forEach(([controller, changes]) => {
         if (!Array.isArray(changes)) return;
         changes.forEach(change => {
-          this.events.push({
+          events.push({
             type: 'cc',
             trackIndex: index,
             time: change.time,
@@ -383,7 +403,7 @@ export class MidiPlayer {
       });
 
       (track.pitchBends || []).forEach(change => {
-        this.events.push({
+        events.push({
           type: 'pitchBend',
           trackIndex: index,
           time: change.time,
@@ -405,7 +425,7 @@ export class MidiPlayer {
           ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
-      this.trackInfos.push(trackInfo);
+      trackInfos.push(trackInfo);
       if (legacyMixer && (wasSection || (!override && woodwindFamily(detectedInstrument)
           && trackInfo.programNumber >= 68 && trackInfo.programNumber <= 73))) {
         legacyWinds.push(trackInfo);
@@ -426,7 +446,7 @@ export class MidiPlayer {
         // Percussion needs a readable physical preparation. This event is
         // visual-only, so it never reaches the synthesizer before the note.
         if (detectedInstrument === 'drums' || detectedInstrument === 'timbales' || detectedInstrument === 'congas') {
-          this.events.push({
+          events.push({
             type: 'prepare',
             time: Math.max(0, note.time - DRUM_STICK_ANTICIPATION_SECONDS),
             noteTime: note.time,
@@ -435,14 +455,14 @@ export class MidiPlayer {
         }
 
         // Note ON event
-        this.events.push({
+        events.push({
           type: 'on',
           time: note.time,
           ...eventDetails
         });
 
         // Note OFF event
-        this.events.push({
+        events.push({
           type: 'off',
           time: note.time + note.duration,
           ...eventDetails,
@@ -452,34 +472,53 @@ export class MidiPlayer {
       trackInfo.meanPitch = pitchSum / trackInfo.noteCount;
     });
 
-    this.totalNoteCount = totalNoteCount;
-
     // Sort all events by time for fast sequential cursor processing. A
     // controller event at the same instant as a note must reach the synth
     // first, just as it does in a standard MIDI sequencer.
     const eventPriority = { cc: 0, pitchBend: 1, prepare: 2, off: 3, on: 4 };
-    this.events.sort((a, b) => a.time - b.time || eventPriority[a.type] - eventPriority[b.type]);
+    events.sort((a, b) => a.time - b.time || eventPriority[a.type] - eventPriority[b.type]);
 
-    // If no tracks had notes, set fallback duration
-    if (this.duration === 0 && this.events.length > 0) {
-      this.duration = this.events[this.events.length - 1].time;
+    const routing = this._routeTracks(trackInfos, events, pianoLayout);
+    const current = () => revision === this._songRevision && !signal?.aborted;
+    try {
+      const pending = this.onPrepareInstruments?.(routing._activeInstruments);
+      if (pending) await pending;
+    } catch (error) {
+      if (current()) this.onModelLoadError?.(error);
+      return false;
     }
+    if (!current()) return false;
 
-    this._rebuildTrackRouting();
+    if (fileName) {
+      if (this.isPlaying) this.stop();
+      this.presetFileName = fileName;
+      this.midiData = midi;
+      this.songName = midi.name || fileName;
+      this.duration = midi.duration || 0;
+      this.bpm = Math.round(midi.header?.tempos?.[0]?.bpm ?? 120);
+      this.karaokeFrame = null;
+    }
+    if (!this.duration && events.length) this.duration = events.at(-1).time;
+    this.events = events;
+    this.trackInfos = trackInfos;
+    this.totalNoteCount = totalNoteCount;
+    this.pianoLayout = pianoLayout;
+    this.trackInstrumentOverrides = overrides;
+    this._applyRouting(routing);
 
     if (legacyMixer) {
       // Single flutes and clarinets already had their own controls. Other
       // parts shared one fader, including numbered voices on separate channels.
       for (const part of legacyWinds) {
         if (legacyWinds.length === 1 && ['flute', 'clarinet'].includes(part.instrument)
-            && !this.trackInstrumentOverrides[part.index] && !WOODWIND_LABEL.test(part.name.replaceAll('_', ' '))) continue;
+            && !overrides[part.index] && !WOODWIND_LABEL.test(part.name.replaceAll('_', ' '))) continue;
         for (const key of ['volumes', 'muted', 'solo']) {
           const values = legacyMixer[key];
           if (values && Object.hasOwn(values, 'woodwinds')) values[part.mixerId] = values.woodwinds;
         }
       }
-      this.soundEngine.applyMixerSettings(legacyMixer);
     }
+    if (preset) this.soundEngine.applyMixerSettings(preset.mixer);
 
     // Pre-load accurate General MIDI soundfonts for this song
     if (this.soundEngine && typeof this.soundEngine.prepareTrackInstruments === 'function') {
@@ -490,6 +529,7 @@ export class MidiPlayer {
     if (this.onActiveInstrumentsChanged) {
       this.onActiveInstrumentsChanged(this.getActiveInstruments());
     }
+    return true;
   }
 
   _classifyTrackInstrument(track, index, satb = false) {
@@ -778,16 +818,13 @@ export class MidiPlayer {
    * notes remain visible until their Note Off, while short rests of up to the
    * MIDIs2Jam2 seven-second threshold do not make the model flicker.
    */
-  _rebuildTrackRouting() {
-    const byIndex = assignTrackInstances(this.trackInfos, this.pianoLayout);
-    for (const track of this.trackInfos) {
-      if (soloFamily(track.instrument)) this.instrumentActivity[track.instanceId] = 0;
-    }
+  _routeTracks(trackInfos, events, pianoLayout) {
+    const byIndex = assignTrackInstances(trackInfos, pianoLayout);
     const notesByInstance = new Map();
-    this._controllerEvents = [];
-    const organChannels = new Map(this.trackInfos.filter(t => ORGANS.has(t.instrument)).map(t => [t.channel, t.instrument]));
+    const controllers = [];
+    const organChannels = new Map(trackInfos.filter(t => ORGANS.has(t.instrument)).map(t => [t.channel, t.instrument]));
 
-    this.events.forEach(event => {
+    events.forEach(event => {
       const track = byIndex.get(event.trackIndex);
       // Controller-only tracks keep their source channel.
       if (track) {
@@ -801,7 +838,7 @@ export class MidiPlayer {
       }
       // Expression can live in a separate track containing only controllers.
       if (!track && event.type === 'cc') event.instanceId = organChannels.get(event.channel);
-      if (event.type === 'cc' || event.type === 'pitchBend') this._controllerEvents.push(event);
+      if (event.type === 'cc' || event.type === 'pitchBend') controllers.push(event);
       if (event.type !== 'on') return;
       const instanceId = event.instanceId || event.instrument;
       if (!instanceId) return;
@@ -810,79 +847,20 @@ export class MidiPlayer {
         start: event.time,
         end: event.time + Math.max(0, event.duration || 0)
       });
-      if (event.instrument === 'drums' && event.midi === 69) {
-        if (!notesByInstance.has('cabasa')) notesByInstance.set('cabasa', []);
-        notesByInstance.get('cabasa').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && event.midi === 70) {
-        if (!notesByInstance.has('maracas')) notesByInstance.set('maracas', []);
-        notesByInstance.get('maracas').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && (event.midi === 71 || event.midi === 72)) {
-        if (!notesByInstance.has('whistle')) notesByInstance.set('whistle', []);
-        notesByInstance.get('whistle').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && (event.midi === 73 || event.midi === 74)) {
-        if (!notesByInstance.has('guiro')) notesByInstance.set('guiro', []);
-        notesByInstance.get('guiro').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && (event.midi === 80 || event.midi === 81)) {
-        if (!notesByInstance.has('triangle')) notesByInstance.set('triangle', []);
-        notesByInstance.get('triangle').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && event.midi === 39) {
-        if (!notesByInstance.has('clap')) notesByInstance.set('clap', []);
-        notesByInstance.get('clap').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && event.midi >= 60 && event.midi <= 64) {
-        if (!notesByInstance.has('congas')) notesByInstance.set('congas', []);
-        notesByInstance.get('congas').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && (event.midi >= 65 && event.midi <= 68)) {
-        if (!notesByInstance.has('timbales')) notesByInstance.set('timbales', []);
-        notesByInstance.get('timbales').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
-      }
-      if (event.instrument === 'drums' && event.midi === 56) {
-        if (!notesByInstance.has('cowbell')) notesByInstance.set('cowbell', []);
-        notesByInstance.get('cowbell').push({
-          start: event.time,
-          end: event.time + Math.max(0, event.duration || 0.1)
-        });
+      const extra = event.instrument === 'drums' && percussionAccessory(event.midi);
+      if (extra) {
+        if (!notesByInstance.has(extra)) notesByInstance.set(extra, []);
+        notesByInstance.get(extra).push({ start: event.time, end: event.time + Math.max(0, event.duration || 0.1) });
       }
     });
 
     // Track assignments and extra percussion only change when rebuilding a song.
-    const active = new Set(this.trackInfos.map(track => track.instanceId).filter(id => notesByInstance.has(id)));
+    const active = new Set(trackInfos.map(track => track.instanceId).filter(id => notesByInstance.has(id)));
     for (const id of ['cabasa', 'congas', 'timbales', 'cowbell', 'tambourine', 'jingleBells',
       'maracas', 'whistle', 'guiro', 'triangle', 'clap']) {
       if (notesByInstance.has(id)) active.add(id);
     }
-    this._activeInstruments = Array.from(active);
-    this.instrumentVisibilityWindows = new Map();
+    const instrumentVisibilityWindows = new Map();
     notesByInstance.forEach((notes, instanceId) => {
       notes.sort((a, b) => a.start - b.start || a.end - b.end);
       const windows = [];
@@ -904,13 +882,25 @@ export class MidiPlayer {
         }
       });
 
-      this.instrumentVisibilityWindows.set(
+      instrumentVisibilityWindows.set(
         instanceId,
         windows.map(({ start, end }) => ({ start, end }))
       );
     });
 
+    return { _activeInstruments: Array.from(active), _controllerEvents: controllers, instrumentVisibilityWindows };
+  }
+
+  _applyRouting(routing) {
+    Object.assign(this, routing);
     this.lastVisibleInstrumentSignature = null;
+    for (const track of this.trackInfos) {
+      if (soloFamily(track.instrument)) this.instrumentActivity[track.instanceId] = 0;
+    }
+  }
+
+  _rebuildTrackRouting() {
+    this._applyRouting(this._routeTracks(this.trackInfos, this.events, this.pianoLayout));
   }
 
   getVisibleInstruments(time = this.currentTime) {
@@ -965,10 +955,39 @@ export class MidiPlayer {
     this.saveSongPreset();
   }
 
-  setTrackInstrument(trackIndex, newInstrument) {
+  async setTrackInstrument(trackIndex, newInstrument) {
     if (!VALID_3D_INSTRUMENTS.has(newInstrument)) return;
     const trackInfo = this.trackInfos.find(t => t.index === trackIndex);
     if (trackInfo) {
+      // Keep playing the old part until its replacement is ready. Independent
+      // selections on other tracks may finish in any order.
+      const request = {};
+      this._trackRequests.set(trackIndex, request);
+      const needed = new Set();
+      if (newInstrument === 'drums') {
+        for (const event of this.events) {
+          if (event.trackIndex !== trackIndex || event.type !== 'on') continue;
+          needed.add(handPercussionModel(DEFAULT_GM_PROGRAMS.drums, event.midi) || 'drums');
+          const extra = percussionAccessory(event.midi);
+          if (extra) needed.add(extra);
+        }
+      } else {
+        needed.add(newInstrument);
+      }
+      const current = () => this._trackRequests.get(trackIndex) === request && this.trackInfos.includes(trackInfo);
+      try {
+        const pending = this.onPrepareInstruments?.(needed);
+        if (pending) await pending;
+      } catch (error) {
+        if (current()) {
+          this._trackRequests.delete(trackIndex);
+          this.onModelLoadError?.(error);
+          this.onTrackUpdate?.(this.trackInfos);
+        }
+        return false;
+      }
+      if (!current()) return false;
+      this._trackRequests.delete(trackIndex);
       const oldChannel = trackInfo.channel;
       this.trackInstrumentOverrides ??= {};
       this.trackInstrumentOverrides[trackIndex] = newInstrument;
@@ -998,20 +1017,8 @@ export class MidiPlayer {
       this._notifyTrackUpdate();
       if (this.isPlaying) this._restoreSustainedParts(this.visualProcessedTime, false);
       if (moved) this.play();
+      return true;
     }
-  }
-
-  loadSongPreset(fileName) {
-    this.presetFileName = fileName;
-    const preset = readSongPreset(fileName);
-    this.pianoLayout = PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto';
-    this.trackInstrumentOverrides = Object.fromEntries(
-      Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
-        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds'))
-    );
-    // A former section's settings need the assigned channel IDs first.
-    this._legacyWindMixer = preset.mixer?.volumes?.woodwinds != null ? preset.mixer : null;
-    if (!this._legacyWindMixer) this.soundEngine.applyMixerSettings(preset.mixer);
   }
 
   saveSongPreset() {
@@ -1034,11 +1041,8 @@ export class MidiPlayer {
     const time = this.currentTime;
     this.pause();
     this.soundEngine.stopAll();
+    if (!await this._processTracks(this.midiData, { reset: true })) return;
     const removed = deleteSongPreset(this.presetFileName);
-    this.trackInstrumentOverrides = {};
-    this.pianoLayout = 'auto';
-    this.soundEngine.applyMixerSettings();
-    this._processTracks(this.midiData);
     this.seek(time);
     this.onTrackUpdate?.(this.trackInfos);
     if (!removed) this.onPresetStorageError?.();

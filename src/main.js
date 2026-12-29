@@ -127,8 +127,8 @@ async function bootstrap() {
     });
   }
 
-  // Show welcome toast
-  uiManager.showToast(i18n.t('toasts.welcome'));
+  // Keep the load error visible when the initial song could not be prepared.
+  if (midiPlayer.midiData) uiManager.showToast(i18n.t('toasts.welcome'));
 }
 
 if (document.readyState === 'loading') {

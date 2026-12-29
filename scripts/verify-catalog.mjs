@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MidiPlayer, GM_PROGRAM_TO_INSTRUMENT, DEFAULT_GM_PROGRAMS } from '../src/audio/MidiPlayer.js';
-import { instrumentFactories } from '../src/scene/InstrumentFactory.js';
+import { instrumentFactories, prepareInstrumentModels } from '../src/scene/InstrumentFactory.js';
 import { CATALOG_IDS } from '../src/audio/SoloCatalog.js';
 import { translations } from '../src/i18n/translations.js';
 
+await prepareInstrumentModels(CATALOG_IDS);
 const player = new MidiPlayer({});
 const counts = {
   marimba:61, glockenspiel:32, steelDrums:29, celesta:49, harpsichord:61,
@@ -20,11 +21,11 @@ for(const kind of CATALOG_IDS) {
   for (const lang of ['en','es']) {
     const name=translations[lang].instruments[kind];
     assert.ok(name && translations[lang].camera[kind]);
-    player._processTracks({tracks:[track(name,0)]});
+    await player._processTracks({tracks:[track(name,0)]});
     assert.deepEqual(player.getActiveInstruments(),[kind],name);
     assert.equal(player.trackInfos[0].programNumber,program);
   }
-  player._processTracks({tracks:[track('Piano',program),track('Piano',program),track('',program,1),track(kind,program,9)]});
+  await player._processTracks({tracks:[track('Piano',program),track('Piano',program),track('',program,1),track(kind,program,9)]});
   assert.deepEqual(player.trackInfos.map(t=>t.instanceId),[kind,kind,kind+'_2','drums']);
   const m=instrumentFactories[kind](new THREE.Scene());
   assert.equal((m.holes || m.keys).length,counts[kind],kind);

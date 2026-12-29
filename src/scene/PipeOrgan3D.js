@@ -1,4 +1,5 @@
-import { buildOrganCase, organMaterials } from './OrganCase.js';
+import { organMaterials } from './OrganMaterials.js';
+import { buildOrganCase } from './OrganCase.js';
 import { OrganConsole, expressionShoe, manualBed, manual, pedalboard } from './OrganConsole.js';
 
 function division(name) {

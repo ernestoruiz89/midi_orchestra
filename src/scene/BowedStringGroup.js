@@ -19,7 +19,7 @@ function fingering(pitch, { lowest, interval }) {
   return { index, length: 2 ** (-(pitch - lowest - index * interval) / 12) };
 }
 
-function instrument(parent, materials, bodies, bowParts, place, seat) {
+function instrument(parent, materials, bodies, bowParts, place, seat, details) {
   const [kind, x, y, z, yaw, roll, tint] = place;
   const { scale, lowest, interval, tilt } = INSTRUMENTS[kind];
   const root = new THREE.Group(), body = new THREE.Group(), bow = new THREE.Group();
@@ -32,7 +32,7 @@ function instrument(parent, materials, bodies, bowParts, place, seat) {
   if (kind === 'doubleBass') bow.scale.set(0.946, 1.48, 1.32);
   parent.add(root);
   root.add(body, bow);
-  if (!bodies.has(kind)) bodies.set(kind, makeInstrument(kind));
+  if (!bodies.has(kind)) bodies.set(kind, makeInstrument(kind, details));
   mount(body, bodies.get(kind), materials, tint);
   mount(bow, bowParts, materials);
   const color = new THREE.MeshBasicMaterial({ color: 0xffcf7b, transparent: true, opacity: 0, depthWrite: false });
@@ -108,7 +108,7 @@ function bowPose(player, dt, t) {
 
 // Solos and the ensemble use identical geometry, bridge contact and bow motion.
 export class BowedStringGroup extends OrchestralSection {
-  constructor(scene, family, places, section = () => [0]) {
+  constructor(scene, family, places, section = () => [0], details) {
     super(family, section, fingering);
     this.group = new THREE.Group();
     this.group.name = family;
@@ -119,7 +119,7 @@ export class BowedStringGroup extends OrchestralSection {
     }
     scene.add(this.group);
     const materials = finishes(), bodies = new Map(), bow = makeBow();
-    this.players = places.map((place, i) => instrument(this.group, materials, bodies, bow, place, i));
+    this.players = places.map((place, i) => instrument(this.group, materials, bodies, bow, place, i, details));
     this.reset();
   }
 

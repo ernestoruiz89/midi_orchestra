@@ -57,6 +57,7 @@ try {
     select.value = 'harmonica';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  await page.waitForFunction(() => app.midiPlayer.trackInfos[2].instrument === 'harmonica');
   await slider('harmonica', 0.6);
   assert.deepEqual((await state()).tracks[2], ['harmonica', 22]);
 
@@ -153,6 +154,7 @@ try {
   await page.evaluate(() => app.midiPlayer.resetSongPreset());
   await checkPianos('auto', ['piano'], true);
   await page.select('.inst-select[data-track-index="1"]', 'violin');
+  await page.waitForFunction(() => !!app.sceneManager.allInstruments.violin);
   assert.equal(await page.$eval('#piano-layout', el => el.getClientRects().length), 0);
   await page.select('.inst-select[data-track-index="1"]', 'piano');
   await checkPianos('auto', ['piano'], true);

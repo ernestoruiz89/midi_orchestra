@@ -1,226 +1,170 @@
-import { Mallet3D } from './Mallet3D.js';
-import { Tine3D } from './Tine3D.js';
-import { HistoricalKeyboard3D } from './HistoricalKeyboard3D.js';
-import { Plucked3D } from './Plucked3D.js';
-import { TraditionalWind3D } from './TraditionalWind3D.js';
-import { Piano3D } from './Piano3D.js';
-import { PanFlute3D } from './PanFlute3D.js';
-import { Woodwind3D } from './Woodwind3D.js';
-import { BrassSection3D } from './BrassSection3D.js';
-import { StringSection3D } from './StringSection3D.js';
-import { Choir3D } from './Choir3D.js';
-import { Hammond3D } from './Hammond3D.js';
-import { PipeOrgan3D } from './PipeOrgan3D.js';
-import { DrumKit3D } from './DrumKit3D.js';
-import { Guitar3D } from './Guitar3D.js';
-import { AcousticGuitar3D } from './AcousticGuitar3D.js';
-import { Bass3D } from './Bass3D.js';
-import { Trumpet3D } from './Trumpet3D.js';
-import { Saxophone3D } from './Saxophone3D.js';
-import { FrenchHorn3D } from './FrenchHorn3D.js';
-import { Clarinet3D } from './Clarinet3D.js';
-import { Cabasa3D } from './Cabasa3D.js';
-import { Tambourine3D } from './Tambourine3D.js';
-import { Maracas3D } from './Maracas3D.js';
-import { Guiro3D } from './Guiro3D.js';
-import { Whistle3D } from './Whistle3D.js';
-import { Triangle3D } from './Triangle3D.js';
-import { BongoCongas3D } from './BongoCongas3D.js';
-import { Timbales3D } from './Timbales3D.js';
-import { Violin3D, Viola3D } from './Violin3D.js';
-import { Cello3D } from './Cello3D.js';
-import { DoubleBass3D } from './DoubleBass3D.js';
-import { Flute3D } from './Flute3D.js';
-import { Xylophone3D } from './Xylophone3D.js';
-import { Vibraphone3D } from './Vibraphone3D.js';
-import { Synth3D } from './Synth3D.js';
-import { Harp3D } from './Harp3D.js';
-import { Harmonica3D } from './Harmonica3D.js';
-import { Accordion3D } from './Accordion3D.js';
-import { Banjo3D } from './Banjo3D.js';
-import { Timpani3D } from './Timpani3D.js';
-import { Recorder3D } from './Recorder3D.js';
-import { Clap3D } from './Clap3D.js';
-import { TubularBells3D } from './TubularBells3D.js';
-import { Trombone3D } from './Trombone3D.js';
-import { Tuba3D } from './Tuba3D.js';
+import { soloFamily } from '../audio/SoloParts.js';
 
-// Models are constructed only for assigned MIDI instances.
+// Each literal import is a Vite split point. Resolve the constructor before
+// committing a song so layout, camera bounds and note dispatch stay synchronous.
+function variants(load, name, constructors) {
+  let Type;
+  let pending;
+  function prepare() {
+    if (Type) return;
+    pending ??= load().then(module => {
+      Type = module[name];
+      if (!Type) throw new Error('Missing 3D model ' + name);
+    }).finally(() => { pending = null; });
+    return pending;
+  }
+  return Object.fromEntries(Object.entries(constructors).map(([id, create]) => {
+    const factory = scene => create(Type, scene);
+    factory.prepare = prepare;
+    return [id, factory];
+  }));
+}
+
+function model(load, name, ...args) {
+  return variants(load, name, { base: (Type, scene) => new Type(scene, ...args) }).base;
+}
+
+function keyboard(Type, scene, tier, synth = false) {
+  const instrument = new Type(scene, { tier, hasStand: tier === 1 });
+  if (tier > 1) instrument.group.visible = false;
+  if (synth) instrument.group.rotation.y = Math.PI * 0.14;
+  return instrument;
+}
+
 export const instrumentFactories = {
-  marimba: scene => new Mallet3D(scene, 'marimba'),
-  glockenspiel: scene => new Mallet3D(scene, 'glockenspiel'),
-  steelDrums: scene => new Mallet3D(scene, 'steelDrums'),
-  kalimba: scene => new Tine3D(scene, 'kalimba'),
-  musicBox: scene => new Tine3D(scene, 'musicBox'),
-  harpsichord: scene => new HistoricalKeyboard3D(scene, 'harpsichord'),
-  celesta: scene => new HistoricalKeyboard3D(scene, 'celesta'),
-  sitar: scene => new Plucked3D(scene, 'sitar'),
-  shamisen: scene => new Plucked3D(scene, 'shamisen'),
-  koto: scene => new Plucked3D(scene, 'koto'),
-  ocarina: scene => new TraditionalWind3D(scene, 'ocarina'),
-  shakuhachi: scene => new TraditionalWind3D(scene, 'shakuhachi'),
-  bagpipe: scene => new TraditionalWind3D(scene, 'bagpipe'),
-  choir: scene => new Choir3D(scene),
-  strings: scene => new StringSection3D(scene),
-  brass: scene => new BrassSection3D(scene),
-  oboe: scene => new Woodwind3D(scene, 'oboe'),
-  englishHorn: scene => new Woodwind3D(scene, 'englishHorn'),
-  bassoon: scene => new Woodwind3D(scene, 'bassoon'),
-  piccolo: scene => new Woodwind3D(scene, 'piccolo'),
-  panFlute: scene => new PanFlute3D(scene),
-  hammond: scene => new Hammond3D(scene),
-  pipeOrgan: scene => new PipeOrgan3D(scene),
-  piano: (scene) => {
-    const instrument = new Piano3D(scene, { tier: 1, hasStand: true });
-    return instrument;
-  },
-  drums: (scene) => {
-    const instrument = new DrumKit3D(scene);
-    return instrument;
-  },
-  guitar: scene => new Guitar3D(scene),
-  acousticGuitar: scene => new AcousticGuitar3D(scene),
-  bass: scene => new Bass3D(scene),
-  doubleBass: scene => new DoubleBass3D(scene),
-  trumpet: scene => new Trumpet3D(scene),
-  frenchHorn: scene => new FrenchHorn3D(scene),
-  sax: scene => new Saxophone3D(scene),
-  clarinet: scene => new Clarinet3D(scene),
-  violin: scene => new Violin3D(scene),
-  viola: scene => new Viola3D(scene),
-  cello: scene => new Cello3D(scene),
-  flute: scene => new Flute3D(scene),
-  vibraphone: scene => new Vibraphone3D(scene),
-  xylophone: (scene) => {
-    const instrument = new Xylophone3D(scene);
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
-  cabasa: (scene) => {
-    const instrument = new Cabasa3D(scene);
-    return instrument;
-  },
-  tambourine: (scene) => {
-    const instrument = new Tambourine3D(scene);
-    return instrument;
-  },
-  jingleBells: (scene) => new Tambourine3D(scene, { jingleBells: true }),
-  maracas: (scene) => {
-    const instrument = new Maracas3D(scene);
-    return instrument;
-  },
-  guiro: (scene) => {
-    const instrument = new Guiro3D(scene);
-    return instrument;
-  },
-  whistle: (scene) => {
-    const instrument = new Whistle3D(scene);
-    return instrument;
-  },
-  triangle: (scene) => {
-    const instrument = new Triangle3D(scene);
-    return instrument;
-  },
-  congas: (scene) => {
-    const instrument = new BongoCongas3D(scene);
-    return instrument;
-  },
-  timbales: (scene) => {
-    const instrument = new Timbales3D(scene);
-    return instrument;
-  },
-  synth: (scene) => {
-    const instrument = new Synth3D(scene, { tier: 1, hasStand: true });
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
-  harp: (scene) => {
-    const instrument = new Harp3D(scene);
-    return instrument;
-  },
-  harmonica: (scene) => {
-    const instrument = new Harmonica3D(scene);
-    return instrument;
-  },
-  accordion: (scene) => {
-    const instrument = new Accordion3D(scene);
-    return instrument;
-  },
-  banjo: (scene) => {
-    const instrument = new Banjo3D(scene);
-    instrument.group.position.set(2.05, 1.15, 1.25);
-    return instrument;
-  },
-  timpani: (scene) => {
-    const instrument = new Timpani3D(scene);
-    return instrument;
-  },
-  recorder: (scene) => {
-    const instrument = new Recorder3D(scene);
-    return instrument;
-  },
-  clap: (scene) => {
-    const instrument = new Clap3D(scene);
-    return instrument;
-  },
-  tubularBells: (scene) => {
-    const instrument = new TubularBells3D(scene);
-    return instrument;
-  },
-  trombone: scene => new Trombone3D(scene),
-  tuba: scene => new Tuba3D(scene),
-  guitar_2: scene => new Guitar3D(scene, { index: 2 }),
-  guitar_3: scene => new Guitar3D(scene, { index: 3 }),
-  guitar_4: scene => new Guitar3D(scene, { index: 4 }),
-  acousticGuitar_2: scene => new AcousticGuitar3D(scene, { index: 2 }),
-  acousticGuitar_3: scene => new AcousticGuitar3D(scene, { index: 3 }),
-  acousticGuitar_4: scene => new AcousticGuitar3D(scene, { index: 4 }),
-  trumpet_2: scene => new Trumpet3D(scene, 'nickel'),
-  sax_2: scene => new Saxophone3D(scene, 'nickel'),
-  violin_2: scene => new Violin3D(scene, true),
-  cello_2: scene => new Cello3D(scene, true),
-  doubleBass_2: scene => new DoubleBass3D(scene, true),
-  flute_2: scene => new Flute3D(scene, 0xe8b898), // Rose gold
-  bass_2: scene => new Bass3D(scene, { index: 2 }),
-  synth_2: (scene) => {
-    const instrument = new Synth3D(scene, { tier: 2, hasStand: false });
-    instrument.group.visible = false;
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
-  synth_3: (scene) => {
-    const instrument = new Synth3D(scene, { tier: 3, hasStand: false });
-    instrument.group.visible = false;
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
-  synth_4: (scene) => {
-    const instrument = new Synth3D(scene, { tier: 4, hasStand: false });
-    instrument.group.visible = false;
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
-  piano_2: (scene) => {
-    const instrument = new Piano3D(scene, { tier: 2, hasStand: false });
-    instrument.group.visible = false;
-    return instrument;
-  },
-  piano_3: (scene) => {
-    const instrument = new Piano3D(scene, { tier: 3, hasStand: false });
-    instrument.group.visible = false;
-    return instrument;
-  },
-  piano_4: (scene) => {
-    const instrument = new Piano3D(scene, { tier: 4, hasStand: false });
-    instrument.group.visible = false;
-    return instrument;
-  },
-  xylophone_2: (scene) => {
-    const instrument = new Xylophone3D(scene);
-    instrument.group.position.set(0.9, 0.7485, 2.6);
-    instrument.group.visible = false;
-    instrument.group.rotation.y = Math.PI * 0.14;
-    return instrument;
-  },
+  marimba: model(() => import('./Marimba3D.js'), 'Marimba3D', 'marimba'),
+  glockenspiel: model(() => import('./Glockenspiel3D.js'), 'Glockenspiel3D', 'glockenspiel'),
+  steelDrums: model(() => import('./SteelDrums3D.js'), 'SteelDrums3D', 'steelDrums'),
+  kalimba: model(() => import('./Kalimba3D.js'), 'Kalimba3D', 'kalimba'),
+  musicBox: model(() => import('./MusicBox3D.js'), 'MusicBox3D', 'musicBox'),
+  harpsichord: model(() => import('./Harpsichord3D.js'), 'Harpsichord3D', 'harpsichord'),
+  celesta: model(() => import('./Celesta3D.js'), 'Celesta3D', 'celesta'),
+  sitar: model(() => import('./Sitar3D.js'), 'Sitar3D', 'sitar'),
+  shamisen: model(() => import('./Shamisen3D.js'), 'Shamisen3D', 'shamisen'),
+  koto: model(() => import('./Koto3D.js'), 'Koto3D', 'koto'),
+  ocarina: model(() => import('./Ocarina3D.js'), 'Ocarina3D', 'ocarina'),
+  shakuhachi: model(() => import('./Shakuhachi3D.js'), 'Shakuhachi3D', 'shakuhachi'),
+  bagpipe: model(() => import('./Bagpipe3D.js'), 'Bagpipe3D', 'bagpipe'),
+  choir: model(() => import('./Choir3D.js'), 'Choir3D'),
+  strings: model(() => import('./StringSection3D.js'), 'StringSection3D'),
+  brass: model(() => import('./BrassSection3D.js'), 'BrassSection3D'),
+  oboe: model(() => import('./Oboe3D.js'), 'Oboe3D'),
+  englishHorn: model(() => import('./EnglishHorn3D.js'), 'EnglishHorn3D'),
+  bassoon: model(() => import('./Bassoon3D.js'), 'Bassoon3D'),
+  piccolo: model(() => import('./Piccolo3D.js'), 'Piccolo3D'),
+  panFlute: model(() => import('./PanFlute3D.js'), 'PanFlute3D'),
+  hammond: model(() => import('./Hammond3D.js'), 'Hammond3D'),
+  pipeOrgan: model(() => import('./PipeOrgan3D.js'), 'PipeOrgan3D'),
+  ...variants(() => import('./Piano3D.js'), 'Piano3D', {
+    piano: (Piano3D, scene) => keyboard(Piano3D, scene, 1),
+    piano_2: (Piano3D, scene) => keyboard(Piano3D, scene, 2),
+    piano_3: (Piano3D, scene) => keyboard(Piano3D, scene, 3),
+    piano_4: (Piano3D, scene) => keyboard(Piano3D, scene, 4),
+  }),
+  drums: model(() => import('./DrumKit3D.js'), 'DrumKit3D'),
+  ...variants(() => import('./Guitar3D.js'), 'Guitar3D', {
+    guitar: (Guitar3D, scene) => new Guitar3D(scene),
+    guitar_2: (Guitar3D, scene) => new Guitar3D(scene, { index: 2 }),
+    guitar_3: (Guitar3D, scene) => new Guitar3D(scene, { index: 3 }),
+    guitar_4: (Guitar3D, scene) => new Guitar3D(scene, { index: 4 }),
+  }),
+  ...variants(() => import('./AcousticGuitar3D.js'), 'AcousticGuitar3D', {
+    acousticGuitar: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene),
+    acousticGuitar_2: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 2 }),
+    acousticGuitar_3: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 3 }),
+    acousticGuitar_4: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 4 }),
+  }),
+  ...variants(() => import('./Bass3D.js'), 'Bass3D', {
+    bass: (Bass3D, scene) => new Bass3D(scene),
+    bass_2: (Bass3D, scene) => new Bass3D(scene, { index: 2 }),
+  }),
+  ...variants(() => import('./DoubleBass3D.js'), 'DoubleBass3D', {
+    doubleBass: (DoubleBass3D, scene) => new DoubleBass3D(scene),
+    doubleBass_2: (DoubleBass3D, scene) => new DoubleBass3D(scene, true),
+  }),
+  ...variants(() => import('./Trumpet3D.js'), 'Trumpet3D', {
+    trumpet: (Trumpet3D, scene) => new Trumpet3D(scene),
+    trumpet_2: (Trumpet3D, scene) => new Trumpet3D(scene, 'nickel'),
+  }),
+  frenchHorn: model(() => import('./FrenchHorn3D.js'), 'FrenchHorn3D'),
+  ...variants(() => import('./Saxophone3D.js'), 'Saxophone3D', {
+    sax: (Saxophone3D, scene) => new Saxophone3D(scene),
+    sax_2: (Saxophone3D, scene) => new Saxophone3D(scene, 'nickel'),
+  }),
+  clarinet: model(() => import('./Clarinet3D.js'), 'Clarinet3D'),
+  ...variants(() => import('./Violin3D.js'), 'Violin3D', {
+    violin: (Violin3D, scene) => new Violin3D(scene),
+    violin_2: (Violin3D, scene) => new Violin3D(scene, true),
+  }),
+  viola: model(() => import('./Viola3D.js'), 'Viola3D'),
+  ...variants(() => import('./Cello3D.js'), 'Cello3D', {
+    cello: (Cello3D, scene) => new Cello3D(scene),
+    cello_2: (Cello3D, scene) => new Cello3D(scene, true),
+  }),
+  ...variants(() => import('./Flute3D.js'), 'Flute3D', {
+    flute: (Flute3D, scene) => new Flute3D(scene),
+    flute_2: (Flute3D, scene) => new Flute3D(scene, 0xe8b898),
+  }),
+  vibraphone: model(() => import('./Vibraphone3D.js'), 'Vibraphone3D'),
+  ...variants(() => import('./Xylophone3D.js'), 'Xylophone3D', {
+    xylophone: (Xylophone3D, scene) => {
+      const instrument = new Xylophone3D(scene);
+      instrument.group.rotation.y = Math.PI * 0.14;
+      return instrument;
+    },
+    xylophone_2: (Xylophone3D, scene) => {
+      const instrument = new Xylophone3D(scene);
+      instrument.group.position.set(0.9, 0.7485, 2.6);
+      instrument.group.visible = false;
+      instrument.group.rotation.y = Math.PI * 0.14;
+      return instrument;
+    },
+  }),
+  cabasa: model(() => import('./Cabasa3D.js'), 'Cabasa3D'),
+  tambourine: model(() => import('./Tambourine3D.js'), 'Tambourine3D'),
+  jingleBells: model(() => import('./JingleBells3D.js'), 'JingleBells3D'),
+  maracas: model(() => import('./Maracas3D.js'), 'Maracas3D'),
+  guiro: model(() => import('./Guiro3D.js'), 'Guiro3D'),
+  whistle: model(() => import('./Whistle3D.js'), 'Whistle3D'),
+  triangle: model(() => import('./Triangle3D.js'), 'Triangle3D'),
+  congas: model(() => import('./BongoCongas3D.js'), 'BongoCongas3D'),
+  timbales: model(() => import('./Timbales3D.js'), 'Timbales3D'),
+  ...variants(() => import('./Synth3D.js'), 'Synth3D', {
+    synth: (Synth3D, scene) => keyboard(Synth3D, scene, 1, true),
+    synth_2: (Synth3D, scene) => keyboard(Synth3D, scene, 2, true),
+    synth_3: (Synth3D, scene) => keyboard(Synth3D, scene, 3, true),
+    synth_4: (Synth3D, scene) => keyboard(Synth3D, scene, 4, true),
+  }),
+  harp: model(() => import('./Harp3D.js'), 'Harp3D'),
+  harmonica: model(() => import('./Harmonica3D.js'), 'Harmonica3D'),
+  accordion: model(() => import('./Accordion3D.js'), 'Accordion3D'),
+  ...variants(() => import('./Banjo3D.js'), 'Banjo3D', {
+    banjo: (Banjo3D, scene) => {
+      const instrument = new Banjo3D(scene);
+      instrument.group.position.set(2.05, 1.15, 1.25);
+      return instrument;
+    },
+  }),
+  timpani: model(() => import('./Timpani3D.js'), 'Timpani3D'),
+  recorder: model(() => import('./Recorder3D.js'), 'Recorder3D'),
+  clap: model(() => import('./Clap3D.js'), 'Clap3D'),
+  tubularBells: model(() => import('./TubularBells3D.js'), 'TubularBells3D'),
+  trombone: model(() => import('./Trombone3D.js'), 'Trombone3D'),
+  tuba: model(() => import('./Tuba3D.js'), 'Tuba3D'),
 };
 
+export function instrumentFactory(id) {
+  // Numbered solo parts beyond the dedicated finishes reuse the base model.
+  const key = Object.hasOwn(instrumentFactories, id) ? id : soloFamily(id);
+  return key ? instrumentFactories[key] : undefined;
+}
+
+export function prepareInstrumentModels(ids) {
+  const pending = new Set();
+  for (const id of ids) {
+    // The cowbell is mounted on the drum kit and has no standalone model.
+    const request = instrumentFactory(id)?.prepare();
+    if (request) pending.add(request);
+  }
+  if (pending.size) return Promise.all(pending);
+}

@@ -38,10 +38,10 @@ try {
   }), true);
 
   // Reassign an actual MIDI track, exercising UI callbacks and camera layout.
-  const reassigned = await page.evaluate(() => {
+  const reassigned = await page.evaluate(async () => {
     const { midiPlayer: midi, sceneManager: scene } = window.app;
     const track = midi.trackInfos.find(track => track.instrument === 'harmonica');
-    midi.setTrackInstrument(track.index, 'sax');
+    await midi.setTrackInstrument(track.index, 'sax');
     return { sax: !!scene.allInstruments.sax, harmonica: !!scene.allInstruments.harmonica, camera: !!scene.cameraController.presets.sax };
   });
   assert.deepEqual(reassigned, { sax: true, harmonica: false, camera: true });
@@ -92,9 +92,9 @@ try {
   assert.deepEqual(keyboard, { tracks: 2, models: ['piano'], grand: false, secondCamera: 'none' });
 
   // Check actual drum channel dispatch, including simultaneous auxiliary hits.
-  const percussion = await page.evaluate(() => {
+  const percussion = await page.evaluate(async () => {
     const { midiPlayer: midi, sceneManager: scene } = app;
-    midi._processTracks({ tracks: [{
+    await midi._processTracks({ tracks: [{
       instrument: 'drums', channel: 9,
       notes: [36, 54, 83].map(midi => ({ midi, time: 0, duration: 0.1, velocity: 0.8 }))
     }] });
@@ -113,6 +113,7 @@ try {
     const { instrumentFactories } = await import('/src/scene/InstrumentFactory.js');
     const scene = window.app.sceneManager;
     for (const key of Object.keys(instrumentFactories)) {
+      await scene.prepareInstruments([key]);
       scene.layoutInstruments([key], {}, false);
       if (Object.keys(scene.allInstruments).join() !== key) throw Error(`Factory mismatch: ${key}`);
       scene.setVisibleInstruments([key]);

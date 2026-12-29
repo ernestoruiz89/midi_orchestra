@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrchestralSection } from './OrchestralSection.js';
-import { brassBuilder, moveRotor } from './BrassModels.js';
+import { brassBuilder } from './BrassModels.js';
 
 // Concert pitches of usable open partials. Lower the next partial by 0–6
 // semitones. Only fold octaves for the mechanism, never for the audio.
@@ -36,7 +36,7 @@ function pose(p, dt, time) {
     const down = (note?.mask & (1 << i)) !== 0;
     valve.travel = THREE.MathUtils.damp(valve.travel, down ? 1 : 0, down ? 52 : 39, dt);
     if (valve.rotor) {
-      moveRotor(valve);
+      valve.moveRotor(valve);
     } else {
       valve.group.position.y = valve.baseY - valve.travel * (p.kind === 'tuba' ? 0.023 : 0.019);
     }
@@ -54,12 +54,12 @@ function pose(p, dt, time) {
 }
 
 export class BrassGroup extends OrchestralSection {
-  constructor(scene, family, places, section = () => [0]) {
+  constructor(scene, family, places, types, section = () => [0]) {
     super(family, section, fingering);
     this.group = new THREE.Group();
     this.group.name = family;
     scene.add(this.group);
-    const build = brassBuilder();
+    const build = brassBuilder(types);
     this.players = places.map(([kind, finish, x, y, z, scale, yaw, pitch, roll], seat) => {
       const model = build(kind, finish);
       model.root.name = kind + '-' + seat;

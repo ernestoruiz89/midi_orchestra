@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { HALF_HOLE } from './Woodwind3D.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const octave1 = 1 << 6, octave2 = 1 << 7, gs = 1 << 8, eb = 1 << 9, f = 1 << 10;
 const cs = 1 << 11, c = 1 << 12, b = 1 << 13, bb = 1 << 14;
-export const HALF_HOLE = 1 << 20;
 
 // Principal conservatoire fingerings. Bits 0–5 follow the six finger plates.
 // The English horn sounds a fifth below the written note.
@@ -23,23 +23,19 @@ export function oboeFingering(pitch, kind) {
   return middle[n - 74] | (n < 76 ? HALF_HOLE : n < 81 ? octave1 : octave2);
 }
 
-export function buildOboe({ kind, m, turned, band, bank, levers, doubleReed, cylinder, bead, anchor, ball, pipe, rod }) {
+export function buildOboe(parts, shape) {
+  const { kind, m, turned, band, bank, levers, cylinder, bead, anchor, ball, rod } = parts;
+  const { r, top, joint, socket } = shape;
   const horn = kind === 'englishHorn';
-  const r = horn ? 1.74 : 1.48;
-  const top = horn ? 71 : 55;
-  const joint = horn ? 39 : 31;
-  const socket = horn ? 13.8 : 10.6;
   const wood = m.ebony;
-  wood.color.setHex(horn ? 0x241516 : 0x141215);
+  wood.color.setHex(shape.color);
 
   // Sample a flared cone or a pear-shaped bell. Follow the same contour
   // back inside the lip so an oblique camera sees a hollow wooden bore.
   const profile = [];
   for (let i = 0; i <= 42; i++) {
     const t = i / 42;
-    const radius = horn
-      ? r + (0.43 + 10.35 * t) * Math.exp(-9 * (t - 0.19) ** 2) * (1 - t ** 2)
-      : r + 1.94 * (1 - t) ** 2.8 + 0.25 * Math.exp(-400 * (t - 0.048) ** 2);
+    const radius = r + shape.bell(t);
     profile.push([t * socket, radius]);
   }
   const lip = profile[0][1];
@@ -60,18 +56,10 @@ export function buildOboe({ kind, m, turned, band, bank, levers, doubleReed, cyl
     bead(0, y, r + 0.143, 0.043, m.gold);
   }
   band(0, top + 1.39, 0.6, 0.44, m.gold);
-  if (horn) {
-    pipe([[0, 72.2, 0], [0.14, 75.9, 0], [1.56, 79.39, 0.61], [4.15, 81.67, 1.38]], 0.395);
-    rod(V(3.5, 81.14, 1.18), V(4.23, 81.74, 1.38), 0.46, m.gold);
-    doubleReed(4.13, 81.66, 1.38, 0.92, 1.13);
-  } else {
-    cylinder(0, 57.48, 0, 0.455, 2.53, m.ivory);
-    band(0, 58.55, 0.49, 0.49, m.gold);
-    doubleReed(0, 58.62, 0, 0, 1);
-  }
+  shape.reed(parts);
 
-  const [l1, l2, l3] = horn ? [62, 56.3, 50.6] : [48, 43.88, 39.44];
-  const [r1, r2, r3] = horn ? [34.8, 29.1, 23.1] : [27.9, 23.6, 19.2];
+  const [l1, l2, l3] = shape.left;
+  const [r1, r2, r3] = shape.right;
   bank(0, r, [l1, l2, l3], { side: -1, size: 0.93, rings: [0] });
   bank(0, r, [r1, r2, r3], { first: 3, size: 0.96, rings: [1] });
   bank(0, r, [top - 2.2, l1 + 2.3], { first: 6, size: 0.57, angle: 0.6 });

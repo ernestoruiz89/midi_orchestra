@@ -618,20 +618,15 @@ export class UIManager {
         }
         const bytes = await response.arrayBuffer();
         if (signal.aborted) return;
-        await this.midiPlayer.loadMidiData(bytes, decodeURIComponent(song.file.split('/').pop()));
+        if (await this.midiPlayer.loadMidiData(bytes, decodeURIComponent(song.file.split('/').pop()), signal) === false) return;
         if (signal.aborted) return;
         this.midiPlayer.songName = song.name;
       } else {
         const songData = DemoSongs.getSongData(songId);
         this.midiPlayer.stop();
-        this.midiPlayer.loadSongPreset(`demo:${songId}`);
-        this.midiPlayer.midiData = songData;
-        this.midiPlayer.songName = songData.name;
-        this.midiPlayer.duration = songData.duration;
-        this.midiPlayer.bpm = songData.header.tempos[0].bpm;
+        if (!await this.midiPlayer._processTracks(songData, { fileName: `demo:${songId}`, signal })) return;
+        if (signal.aborted) return;
         this.midiPlayer.clearKaraoke();
-
-        this.midiPlayer._processTracks(songData);
       }
     } catch (err) {
       if (signal.aborted) return;
@@ -749,7 +744,7 @@ export class UIManager {
       this.showToast(i18n.t('toasts.processingFile', file.name));
       const buffer = await file.arrayBuffer();
       if (signal.aborted) return;
-      await this.midiPlayer.loadMidiData(buffer, file.name);
+      if (await this.midiPlayer.loadMidiData(buffer, file.name, signal) === false) return;
       if (signal.aborted) return;
 
       this.dom.songTitle.textContent = file.name.replace(/\.[^/.]+$/, '');
@@ -805,7 +800,7 @@ export class UIManager {
 
       const bytes = await response.arrayBuffer();
       if (signal.aborted) return null;
-      await this.midiPlayer.loadMidiData(bytes, fileName);
+      if (await this.midiPlayer.loadMidiData(bytes, fileName, signal) === false) return null;
       if (signal.aborted) return null;
       const catalogTitle = displayTitle || decodeURIComponent(response.headers.get('X-MIDI-Title') || '');
       if (catalogTitle) this.midiPlayer.songName = catalogTitle;
@@ -1099,9 +1094,9 @@ export class UIManager {
 
       row.querySelector('strong').textContent = track.name;
       const selectElem = row.querySelector('.inst-select');
-      selectElem.addEventListener('change', (e) => {
+      selectElem.addEventListener('change', async (e) => {
         const newInst = e.target.value;
-        this.midiPlayer.setTrackInstrument(track.index, newInst);
+        if (!await this.midiPlayer.setTrackInstrument(track.index, newInst)) return;
         const instLabel = i18n.t('instruments.' + newInst) || newInst;
         this.showToast(i18n.t('toasts.trackAssigned', track.name, instLabel.toUpperCase()));
       });
@@ -1317,6 +1312,12 @@ export class UIManager {
           }
         }
       }
+    };
+
+    this.midiPlayer.onPrepareInstruments = ids => this.sceneManager.prepareInstruments(ids);
+    this.midiPlayer.onModelLoadError = error => {
+      console.error('Failed to load an instrument model', error);
+      this.showToast(i18n.t('toasts.modelError'));
     };
 
     // Automatically show only instruments present in loaded song

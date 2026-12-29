@@ -1,9 +1,10 @@
+import { TromboneModel } from './TromboneModel.js';
 import * as THREE from 'three';
 import { BrassSolo } from './BrassSolo.js';
 
 export class Trombone3D extends BrassSolo {
   constructor(scene) {
-    super(scene, 'trombone', {
+    super(scene, 'trombone', TromboneModel, {
       height: 1.4, scale: 1.04, yaw: 0.42, pitch: 0.03, roll: 0.045, airDistance: 0.16,
       wave: { radius: 0.10, thickness: 0.009, color: 0xffe270, duration: 0.60, travel: -0.78, growth: 2.6 }
     });

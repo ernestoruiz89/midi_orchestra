@@ -12,11 +12,11 @@ const part = (name, number, channel = 0) => ({
   notes: [{ midi: 60, time: 0, duration: 1, velocity: 0.74 }]
 });
 for (const name of ['Pan Flute', 'Panpipes', 'pan_flute', 'Flauta de Pan', 'Zampoña', 'Siku']) {
-  player._processTracks({ tracks: [part(name, 0)] });
+  await player._processTracks({ tracks: [part(name, 0)] });
   assert.deepEqual(player.getActiveInstruments(), ['panFlute'], name);
   assert.equal(player.trackInfos[0].programNumber, 75);
 }
-player._processTracks({ tracks: [part('Flute', 75), part('Pan Flute', 73, 1), part('Siku', 75, 9),
+await player._processTracks({ tracks: [part('Flute', 75), part('Pan Flute', 73, 1), part('Siku', 75, 9),
   part('Recorder', 74, 2), part('Pan Flute', 75), part('Flute', 75, 4)] });
 assert.deepEqual(player.trackInfos.map(t => t.mixerId),
   ['panFlute', 'flute', 'drums', 'recorder', 'panFlute', 'panFlute_2']);
@@ -131,7 +131,7 @@ try {
     await app.midiPlayer.play();
   });
   await check(60, 84);
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { sceneManager: s, soundEngine: audio, midiPlayer: p } = app;
     p.stop();
     document.querySelector('[data-inst="panFlute_2"] .btn-mute').click();
@@ -139,9 +139,9 @@ try {
     const stopped = !s.allInstruments.panFlute.note && !s.allInstruments.panFlute_2.note;
     const result = [stopped, !!audio.muted.panFlute_2, !!audio.muted.panFlute,
       !!audio.muted.flute, s.cameraController.currentPreset];
-    p.setTrackInstrument(1, 'oboe');
+    await p.setTrackInstrument(1, 'oboe');
     result.push(!s.allInstruments.panFlute_2, s.cameraController.currentPreset);
-    p.setTrackInstrument(1, 'panFlute');
+    await p.setTrackInstrument(1, 'panFlute');
     result.push(p.trackInfos[1].programNumber, s.allInstruments.panFlute_2.phrase.length);
     s.renderer.render(s.scene, s.camera);
     return [...result, s.renderer.getContext().getError()];

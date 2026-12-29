@@ -1,3 +1,4 @@
+import { pistonDetails, pistonRing } from './PistonDetails.js';
 import * as THREE from 'three';
 
 export class TubaModel {
@@ -20,6 +21,21 @@ export class TubaModel {
       metalness: 0.80
     });
     this._buildTuba();
+    pistonDetails(this, 'tuba');
+    const ring = pistonRing(this.finishes.nickel);
+    // Protection bands on the bottom bow, and a second tuning branch.
+    const body = this.bellGroup.parent;
+    for (const x of [-0.14, 0.14]) {
+      ring(body, 0.025, x, -0.16, 0, 0.0022);
+      ring(body, 0.026, x, -0.132, 0, 0.0016);
+    }
+    ring(body, 0.046, 0.14, 0.318, 0, 0.002);
+    const path = new THREE.CatmullRomCurve3([
+      [-0.074, 0.04, 0.081], [-0.107, 0.07, 0.095], [-0.107, 0.18, 0.099],
+      [-0.082, 0.205, 0.099], [-0.057, 0.18, 0.099], [-0.057, 0.04, 0.083]
+    ].map(point => new THREE.Vector3(...point)));
+    body.add(new THREE.Mesh(new THREE.TubeGeometry(path, 48, 0.009, 16), this.finishes.gold));
+    for (const x of [-0.107, -0.057]) ring(body, 0.010, x, 0.154, 0.099, 0.0015);
   }
 
   _buildTuba() {

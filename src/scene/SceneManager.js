@@ -7,7 +7,7 @@ import { configureStageLighting } from './StageLighting.js';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { Stage } from './Stage.js';
-import { instrumentFactories } from './InstrumentFactory.js';
+import { instrumentFactory, prepareInstrumentModels } from './InstrumentFactory.js';
 import { InstrumentDetail, releaseInstruments } from './InstrumentDetail.js';
 import { CameraController } from './CameraController.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
@@ -110,8 +110,12 @@ export class SceneManager {
     return key.replace(/_\d+$/, '');
   }
 
+  prepareInstruments(instrumentNames) {
+    return prepareInstrumentModels(instrumentNames);
+  }
+
   syncAssignedInstruments(instrumentNames) {
-    const assigned = new Set(instrumentNames.filter(key => Object.hasOwn(instrumentFactories, key) || soloFamily(key)));
+    const assigned = new Set(instrumentNames.filter(instrumentFactory));
     const removed = [];
     for (const [key, instrument] of Object.entries(this.allInstruments)) {
       if (assigned.has(key)) continue;
@@ -124,7 +128,7 @@ export class SceneManager {
     releaseInstruments(removed, this.scene);
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
-      const factory = instrumentFactories[key] ?? instrumentFactories[soloFamily(key)];
+      const factory = instrumentFactory(key);
       const instrument = factory(this.scene);
       configureStageLighting(instrument.group, this.shadowDepth);
       instrument.group.userData.instrumentKey = key;

@@ -83,18 +83,11 @@ function grid(rows, cols, point) {
   return g;
 }
 
-function outline(kind) {
+function outline(kind, details) {
   const p = new THREE.Path();
   p.moveTo(0, 171);
-  if (kind === 'doubleBass') {
-    // Gamba shoulders slope away from the heel into a narrow waist.
-    p.bezierCurveTo(27, 171, 71, 111, 72, 83);
-    p.bezierCurveTo(74, 59, 61, 45, 69, 33);
-    p.lineTo(68, 31);
-    p.bezierCurveTo(43, 18, 44, -32, 77, -51);
-    p.lineTo(80, -53);
-    p.bezierCurveTo(80, -62, 103, -87, 103, -127);
-    p.bezierCurveTo(103, -165, 60, -185, 0, -185);
+  if (details.outline) {
+    details.outline(p);
   } else {
     p.bezierCurveTo(59, 171, 90, 132, 82, 82);
     p.bezierCurveTo(79, 63, 64, 46, 75, 32);
@@ -115,8 +108,8 @@ function outline(kind) {
 
 // Continuous edge bands, mirrored along the centre joint.
 // Each colored band follows the C-bouts, including the corners.
-function plates(p, kind) {
-  const edge = outline(kind);
+function plates(p, kind, details) {
+  const edge = outline(kind, details);
   const back = { violin: -16, viola: -21, cello: -39, doubleBass: -52 }[kind];
   const contour = (i, offset) => {
     const q = edge[i % edge.length];
@@ -189,7 +182,7 @@ function soundHoles(p) {
   }
 }
 
-function fittings(p, strings, kind) {
+function fittings(p, strings, kind, details) {
   const bridge = new THREE.Shape();
   bridge.moveTo(-22, 30); bridge.lineTo(-22, 34);
   bridge.lineTo(-16, 36); bridge.lineTo(-18, 43);
@@ -223,17 +216,8 @@ function fittings(p, strings, kind) {
   p.add(new THREE.ExtrudeGeometry(tail, { depth: 5, bevelThickness: 1.8, bevelSize: 1, bevelSegments: 2 })
     .rotateX(0.105).translate(0, 5, 45), ebony);
   p.rod(V(-18, -82, 43), V(18, -82, 43), 0.68, ivory);
-  if (kind === 'doubleBass') {
-    // Telescoping steel endpin, locking collar and rubber tip.
-    p.rod(V(0, -190, 0), V(0, -202, 0), 6.1, ebony);
-    p.rod(V(0, -197, 0), V(0, -200, 0), 6.6, brass, 'metal');
-    p.rod(V(4, -198, 0), V(10, -198, 0), 1.3, silver, 'metal');
-    p.oval(11, -198, 0, 1.6, 3, 2, brass, 0, 'metal');
-    p.rod(V(0, -200, 0), V(0, -235, 0), 2.2, silver, 'metal');
-    p.rod(V(0, -231, 0), V(0, -239, 0), 3.2, dark, 'satin', 4.7);
-    for (const x of [-16, 16]) {
-      p.rod(V(x, BRIDGE, 35), V(x, BRIDGE, 37), 4, brass, 'metal', 4, 20);
-    }
+  if (details.endpin) {
+    details.endpin(p);
   } else if (kind !== 'cello') {
     for (const x of [-42, -20]) {
       p.rod(V(x, -185, -17), V(x, -185, 28), 2.15, silver, 'metal');
@@ -263,23 +247,7 @@ function fittings(p, strings, kind) {
   }
 }
 
-function bassMachine(p, side, y, z) {
-  // Geared tuners with a worm drive, brass wheel and butterfly key.
-  const at = (x, dy = 0, dz = 0) => V(side * x, y + dy, z + dz);
-  p.rod(at(-13), at(20), 2.8, silver, 'metal');
-  p.rod(at(13), at(15), 9.6, 0x87501e, 'metal', 9.6, 24);
-  p.rod(at(15), at(18), 7.6, brass, 'metal', 7.6, 24);
-  for (let tooth = 0; tooth < 16; tooth++) {
-    const a = tooth * PI / 8;
-    p.rod(at(16.5, 7 * cos(a), 7 * sin(a)), at(16.5, 8.5 * cos(a), 8.5 * sin(a)), 0.8, brass, 'metal', 0.8, 5);
-  }
-  p.rod(at(18), at(20), 3.1, 0xe4b25d, 'metal', 3.1, 6);
-  p.rod(at(11, -9), at(29, -9), 1.6, brass, 'metal');
-  for (let x = 13; x < 22; x += 1.6) p.rod(at(x, -9), at(x + 0.85, -9), 2.3, silver, 'metal');
-  for (const d of [-1, 1]) p.oval(side * 30, y - 9 + d * 3, z, 4.3, 4.9, 1.6, brass, side * d * 0.24, 'metal');
-}
-
-function neck(p, strings, kind) {
+function neck(p, strings, kind, details) {
   const height = strings[0].nut.y;
   // Round maple neck, heel and arched ebony fingerboard.
   p.rod(V(0, 145, 14), V(0, 193, 21), 15, maple, 'satin', 12);
@@ -311,8 +279,8 @@ function neck(p, strings, kind) {
   for (const [i, peg] of [0, 2, 3, 1].entries()) {
     const y = height + 10 + peg * 20, z = 27 - (y - height) * 0.345;
     const side = i < 2 ? -1 : 1;
-    if (kind === 'doubleBass') {
-      bassMachine(p, side, y, z);
+    if (details.tuner) {
+      details.tuner(p, side, y, z);
     } else {
       p.rod(V(-side * 15, y, z), V(28 * side, y, z), 3.1, ebony, 'satin', 4);
       p.rod(V(18 * side, y, z), V(20 * side, y, z), 5.3, brass, 'metal');
@@ -333,11 +301,11 @@ function neck(p, strings, kind) {
   }
 }
 
-export function makeInstrument(kind) {
+export function makeInstrument(kind, details = {}) {
   const p = parts(), strings = stringPaths(kind);
-  plates(p, kind);
-  fittings(p, strings, kind);
-  neck(p, strings, kind);
+  plates(p, kind, details);
+  fittings(p, strings, kind, details);
+  neck(p, strings, kind, details);
   return p.build();
 }
 

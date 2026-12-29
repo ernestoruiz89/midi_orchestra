@@ -6,9 +6,9 @@ import { BrassGroup } from './BrassGroup.js';
 // A single player uses the section's mechanisms, without creating the other
 // desks or their stage. The air stream and waves belong to this instance only.
 export class BrassSolo extends BrassGroup {
-  constructor(scene, family, { finish = 'gold', scale, yaw, pitch, roll, height, airDistance, wave }) {
+  constructor(scene, family, Type, { finish = 'gold', scale, yaw, pitch, roll, height, airDistance, wave }) {
     const kind = family === 'frenchHorn' ? 'horn' : family;
-    super(scene, family, [[kind, finish, 0, 0, 0, scale, yaw, pitch, roll]]);
+    super(scene, family, [[kind, finish, 0, 0, 0, scale, yaw, pitch, roll]], { [kind]: Type });
     this.group.position.y = height;
     const { root } = this.players[0];
 

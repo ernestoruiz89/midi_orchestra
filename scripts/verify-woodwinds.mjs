@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import midi from '@tonejs/midi';
 import { Flute3D } from '../src/scene/Flute3D.js';
 import { Clarinet3D } from '../src/scene/Clarinet3D.js';
-import { Woodwind3D } from '../src/scene/Woodwind3D.js';
+import { instrumentFactories, prepareInstrumentModels } from '../src/scene/InstrumentFactory.js';
 import { GM_PROGRAM_TO_INSTRUMENT, MidiPlayer } from '../src/audio/MidiPlayer.js';
 import { songPresetKey } from '../src/audio/SongPresets.js';
 
@@ -20,28 +20,28 @@ const part = (name, channel, number = 0, time = 0) => ({
 const semantic = ['oboe', 'englishHorn', 'bassoon', 'clarinet', 'piccolo', 'flute'];
 for (const [i, kind] of semantic.entries()) {
   assert.equal(GM_PROGRAM_TO_INSTRUMENT[68 + i], kind);
-  player._processTracks({ tracks: [part('Woodwinds', 0, 68 + i)] });
+  await player._processTracks({ tracks: [part('Woodwinds', 0, 68 + i)] });
   assert.deepEqual(player.getActiveInstruments(), [kind]);
   assert.equal(player.trackInfos[0].programNumber, 68 + i);
 }
-player._processTracks({ tracks: names.map((name, i) => part(name, i)) });
+await player._processTracks({ tracks: names.map((name, i) => part(name, i)) });
 assert.deepEqual(player.getActiveInstruments(), ids);
 assert.deepEqual(player.trackInfos.map(t => t.programNumber), programs);
 assert.deepEqual(player.trackInfos.map(t => t.mixerId), ids);
-player._processTracks({ tracks: [part('Oboe', 0, 68), part('Split', 0, 68), part('Flute', 3, 73, 12)] });
+await player._processTracks({ tracks: [part('Oboe', 0, 68), part('Split', 0, 68), part('Flute', 3, 73, 12)] });
 assert.deepEqual(player.getActiveInstruments(), ['oboe', 'flute']);
 assert.deepEqual(player.getVisibleInstruments(0.1), ['oboe']);
 assert.deepEqual(player.getVisibleInstruments(12), ['flute']);
-player._processTracks({ tracks: [part('Fagot', 9, 70), part('Recorder', 0, 74), part('Horn', 1, 60)] });
+await player._processTracks({ tracks: [part('Fagot', 9, 70), part('Recorder', 0, 74), part('Horn', 1, 60)] });
 assert.deepEqual(player.getActiveInstruments(), ['drums', 'recorder', 'frenchHorn']);
 player.trackInstrumentOverrides = { 0: 'woodwinds', 1: 'woodwinds', 2: 'woodwinds' };
-player._processTracks({ tracks: [part('Maderas', 0, 69), part('Maderas', 1), part('Oboe', 2)] });
+await player._processTracks({ tracks: [part('Maderas', 0, 69), part('Maderas', 1), part('Oboe', 2)] });
 assert.deepEqual(player.getActiveInstruments(), ['englishHorn', 'flute', 'oboe']);
 
+await prepareInstrumentModels(semantic);
 for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon', 'clarinet', 'flute']) {
   const scene = new THREE.Scene();
-  const Model = { clarinet: Clarinet3D, flute: Flute3D }[kind] ?? Woodwind3D;
-  const wind = Model === Woodwind3D ? new Model(scene, kind) : new Model(scene);
+  const wind = instrumentFactories[kind](scene);
   assert.equal(scene.children.length, 1);
   assert.equal(wind.group.children.length, 1);
   assert.ok(new THREE.Box3().setFromObject(wind.group, true).min.y > 0.22);
@@ -184,10 +184,10 @@ try {
   await page.goto(process.env.TEST_URL || 'http://localhost:5173/', { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => window.app?.midiPlayer.duration > 0);
   for (const [i, kind] of semantic.entries()) {
-    assert.deepEqual(await page.evaluate(program => {
+    assert.deepEqual(await page.evaluate(async program => {
       const { midiPlayer: p, sceneManager: s } = app;
       p.stop();
-      p._processTracks({ tracks: [{ name: 'Woodwinds', channel: 0, instrument: { number: program },
+      await p._processTracks({ tracks: [{ name: 'Woodwinds', channel: 0, instrument: { number: program },
         notes: [{ midi: 65, time: 0, duration: 8, velocity: 0.8 }] }] });
       p._emitVisibleInstruments(0, true);
       s.cameraController.setPreset('overview', 0);
@@ -250,14 +250,14 @@ try {
     return [buses, programList, bassoons, restored, reeds.every(reed => !reed.airIntake.active), !!audio.muted.bassoon_2, !!audio.muted.bassoon, s.cameraController.currentPreset];
   }), [ids, programs, [48, 41], [false, true], true, true, false, 'bassoon_2']);
 
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
-    p.setTrackInstrument(7, 'strings');
+    await p.setTrackInstrument(7, 'strings');
     const removed = !s.allInstruments.bassoon_2 && s.cameraController.currentPreset === 'overview';
     const strings = s.allInstruments.strings;
     p._processEventsWindow(-0.01, 0.18, { audio: false });
     const bowed = strings.players.filter(part => part.note).length;
-    p.setTrackInstrument(7, 'englishHorn');
+    await p.setTrackInstrument(7, 'englishHorn');
     return [removed, bowed, p.trackInfos[7].instanceId, p.trackInfos[7].programNumber, !s.allInstruments.strings];
   }), [true, 8, 'englishHorn_2', 69, true]);
 

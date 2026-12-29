@@ -119,10 +119,10 @@ try {
     return [held, programs, buses];
   }), [3, [52, 53, 54, 52], Array(4).fill('choir')]);
 
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
     const c = s.allInstruments.choir;
-    p._processTracks({ tracks: [{ name: 'Coro', channel: 0, instrument: { number: 0 },
+    await p._processTracks({ tracks: [{ name: 'Coro', channel: 0, instrument: { number: 0 },
       notes: [{ midi: 65, time: 0, duration: 5, velocity: 0.75 }] }] });
     p._processEventsWindow(-1, 0.1, { audio: false });
     const syl = (text, time) => ({ text, time, endTime: time + 1, duration: 1 });
@@ -148,6 +148,7 @@ try {
 
   await page.evaluate(() => document.querySelector('#btn-open-tracks').click());
   await page.select('.inst-select[data-track-index]', 'flute');
+  await page.waitForFunction(() => !!app.sceneManager.allInstruments.flute);
   assert.equal(await page.evaluate(() => Boolean(app.sceneManager.allInstruments.choir)), false);
   await page.select('.inst-select[data-track-index]', 'choir');
   await page.evaluate(() => app.sceneManager.allInstruments.choir.ready);
@@ -160,10 +161,10 @@ try {
     await c.ready;
     return c.singers.filter(s => s.face.material.map?.image).length;
   }), 8);
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { midiPlayer: p } = app;
     p.trackInstrumentOverrides = {};
-    p._processTracks({ tracks: ['Soprano', 'Alto', 'Tenor', 'Bass', 'Soprano Sax', 'Flute'].map((name, i) => ({
+    await p._processTracks({ tracks: ['Soprano', 'Alto', 'Tenor', 'Bass', 'Soprano Sax', 'Flute'].map((name, i) => ({
       name, channel: i, instrument: { number: i === 5 ? 73 : 0 },
       notes: [{ midi: 64, time: 0, duration: 1, velocity: 0.7 }]
     })) });

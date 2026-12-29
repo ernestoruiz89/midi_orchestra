@@ -1,3 +1,4 @@
+import { buildClarinet } from './ClarinetModel.js';
 import { Woodwind3D } from './Woodwind3D.js';
 
 // Boehm system, written E3 through G6. Bits 0–5 follow the two hands
@@ -35,7 +36,7 @@ function clarinetFingering(pitch) {
 export class Clarinet3D extends Woodwind3D {
   constructor(scene) {
     super(scene, 'clarinet', {
-      chart: clarinetFingering,
+      chart: clarinetFingering, build: buildClarinet,
       intake: { distance: 0.108 },
       wave: { radius: 0.040, thickness: 0.0028, tubular: true, color: 0xffdf79, duration: 0.55, travel: -0.19, growth: 2.3 }
     });

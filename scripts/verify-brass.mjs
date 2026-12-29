@@ -198,16 +198,16 @@ try {
     const tracks = ['Sección de metales', 'Cuerdas', 'Coro'].map((name, channel) => ({
       name, channel, instrument: { number: 0 }, notes: [{ midi: 60, time: 0, duration: 8, velocity: 0.5 }]
     }));
-    p._processTracks({ tracks });
+    await p._processTracks({ tracks });
     await s.allInstruments.choir.ready;
     const { brass, strings, choir } = s.allInstruments;
     const separate = strings.group.position.x + 4.35 < brass.group.position.x &&
       brass.group.position.x + 4.35 < choir.group.position.x;
     const parts = p.trackInfos.map(t => t.programNumber);
     s.cameraController.setPreset('brass_neck', 0);
-    p.setTrackInstrument(0, 'trumpet');
+    await p.setTrackInstrument(0, 'trumpet');
     const removed = !s.allInstruments.brass && s.cameraController.currentPreset === 'overview';
-    p.setTrackInstrument(0, 'brass');
+    await p.setTrackInstrument(0, 'brass');
     return [parts, separate, removed, s.allInstruments.brass.players.length];
   }), [[61, 48, 52], true, true, 8]);
   const solos = new midi.Midi();
@@ -276,9 +276,9 @@ try {
   }, ids), [pitches, ids, programs, [7, 8], ids.slice(3, 6), [false, false, false, true, true, true, false], true, true]);
 
   // Measure the row at rest, then extend the slide fully without moving the camera.
-  assert.ok(await page.evaluate(() => {
+  assert.ok(await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
-    p._processTracks({ tracks: [57, 58, 60].map((number, channel) => ({
+    await p._processTracks({ tracks: [57, 58, 60].map((number, channel) => ({
       channel, instrument: { number }, notes: [{ midi: 47, time: 0, duration: 2, velocity: 0.8 }]
     })) });
     s.cameraController.setPreset('overview', 0);
@@ -304,9 +304,9 @@ try {
   // Splitting a voice into tracks on the same channel still produces just one soloist.
   for (const program of [56, 57, 58, 60]) {
     const family = GM_PROGRAM_TO_INSTRUMENT[program];
-    assert.deepEqual(await page.evaluate(({ family, program }) => {
+    assert.deepEqual(await page.evaluate(async ({ family, program }) => {
       const { midiPlayer: p, sceneManager: s } = app;
-      p._processTracks({ tracks: [57, 60].map(midi => ({
+      await p._processTracks({ tracks: [57, 60].map(midi => ({
         channel: 2, instrument: { number: program }, notes: [{ midi, time: 0, duration: 2, velocity: 0.8 }]
       })) });
       s.cameraController.setPreset(family, 0);

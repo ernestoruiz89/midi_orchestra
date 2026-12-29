@@ -4,7 +4,8 @@ import puppeteer from 'puppeteer';
 import * as THREE from 'three';
 import midi from '@tonejs/midi';
 import { StringSection3D } from '../src/scene/StringSection3D.js';
-import { Violin3D, Viola3D } from '../src/scene/Violin3D.js';
+import { Violin3D } from '../src/scene/Violin3D.js';
+import { Viola3D } from '../src/scene/Viola3D.js';
 import { Cello3D } from '../src/scene/Cello3D.js';
 import { DoubleBass3D } from '../src/scene/DoubleBass3D.js';
 import { GM_PROGRAM_TO_INSTRUMENT, MidiPlayer } from '../src/audio/MidiPlayer.js';
@@ -16,7 +17,7 @@ assert.deepEqual([32, 40, 41, 42, 43, 48, 49, 50, 51, 52].map(n => GM_PROGRAM_TO
 const parser = new MidiPlayer({});
 const names = ['Violín', 'Viola', 'Violonchelo', 'Trompeta', 'Trombón', 'Tuba', 'Trompa', 'Corno inglés', 'Contrabajo'];
 const programs = [40, 41, 42, 56, 57, 58, 60, 69, 32];
-parser._processTracks({ tracks: names.map((name, channel) => ({
+await parser._processTracks({ tracks: names.map((name, channel) => ({
   name, channel, instrument: { number: 0 }, notes: [{ midi: 60, time: 0, duration: 1, velocity: 0.5 }]
 })) });
 assert.deepEqual(parser.trackInfos.map(t => t.programNumber), programs);
@@ -184,15 +185,15 @@ try {
     const tracks = ['Cuerdas', 'Coro'].map((name, channel) => ({
       name, channel, instrument: { number: 0 }, notes: [{ midi: 60, time: 0, duration: 8, velocity: 0.5 }]
     }));
-    p._processTracks({ tracks });
+    await p._processTracks({ tracks });
     await s.allInstruments.choir.ready;
     const { strings, choir } = s.allInstruments;
     const separate = strings.group.position.x + 4.35 < choir.group.position.x && strings.group.rotation.y > 0;
     const parts = p.trackInfos.map(t => t.programNumber);
     s.cameraController.setPreset('strings_neck', 0);
-    p.setTrackInstrument(0, 'violin');
+    await p.setTrackInstrument(0, 'violin');
     const removed = !s.allInstruments.strings && s.cameraController.currentPreset === 'overview';
-    p.setTrackInstrument(0, 'strings');
+    await p.setTrackInstrument(0, 'strings');
     return [parts, separate, removed, s.allInstruments.strings.players.length];
   }), [[48, 52], true, true, 8]);
   const solos = new midi.Midi();
@@ -228,9 +229,9 @@ try {
   }), [ids, soloPrograms, pitches, 8, ['overview', ...ids].sort(), [...ids].sort(), 'viola_2', true, false, true]);
 
   // Solos share a row between both orchestral sections, even with three bows.
-  assert.deepEqual(await page.evaluate(() => {
+  assert.deepEqual(await page.evaluate(async () => {
     const { midiPlayer: p, sceneManager: s } = app;
-    p._processTracks({ tracks: [40, 41, 42, 48, 61].map((number, channel) => ({
+    await p._processTracks({ tracks: [40, 41, 42, 48, 61].map((number, channel) => ({
       channel, instrument: { number }, notes: [{ midi: 60, time: 0, duration: 5, velocity: 0.8 }]
     })) });
     const { strings, violin, viola, cello, brass } = s.allInstruments;

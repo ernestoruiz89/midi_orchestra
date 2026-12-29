@@ -1,7 +1,13 @@
+import { TrumpetModel } from './TrumpetModel.js';
+import { TromboneModel } from './TromboneModel.js';
+import { FrenchHornModel } from './FrenchHornModel.js';
+import { TubaModel } from './TubaModel.js';
 import { buildSectionStage } from './SectionStage.js';
 import { BrassGroup } from './BrassGroup.js';
 
 // High to low. Slide travel clears the tuba and the two horn bells.
+const TYPES = { trumpet: TrumpetModel, trombone: TromboneModel, horn: FrenchHornModel, tuba: TubaModel };
+
 const PLACES = [
   // kind, finish, x, y, z, scale, yaw, pitch, roll
   ['trumpet', 'gold',   -1.04, 2.00, -0.32, 1.52, 0.76, 0.07, -0.15],
@@ -29,7 +35,7 @@ function section(name) {
 
 export class BrassSection3D extends BrassGroup {
   constructor(scene) {
-    super(scene, 'brass', PLACES, section);
+    super(scene, 'brass', PLACES, TYPES, section);
     buildSectionStage(this.group, 'brass');
   }
 }
