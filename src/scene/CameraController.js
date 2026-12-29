@@ -1,5 +1,5 @@
 import { woodwindFamily } from '../audio/WoodwindParts.js';
-import { BOWED_SOLOS, soloFamily } from '../audio/SoloParts.js';
+import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from '../audio/SoloParts.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
@@ -49,14 +49,6 @@ export class CameraController {
       banjo_closeup: { pos: new THREE.Vector3(1.75, 1.30, 2.65), target: new THREE.Vector3(1.95, 1.15, 1.25) },
       bass: { pos: new THREE.Vector3(-2.00, 1.35, 2.75), target: new THREE.Vector3(-2.00, 1.25, -0.10) },
       bass_closeup: { pos: new THREE.Vector3(-2.15, 1.25, 1.45), target: new THREE.Vector3(-2.05, 1.15, -0.10) },
-      trumpet: { pos: new THREE.Vector3(4.10, 1.52, 1.55), target: new THREE.Vector3(4.45, 1.45, 0.40) },
-      trumpet_closeup: { pos: new THREE.Vector3(3.95, 1.48, 1.25), target: new THREE.Vector3(4.40, 1.45, 0.40) },
-      trombone: { pos: new THREE.Vector3(4.20, 1.55, 2.25), target: new THREE.Vector3(4.55, 1.40, 1.05) },
-      trombone_closeup: { pos: new THREE.Vector3(4.10, 1.50, 1.85), target: new THREE.Vector3(4.50, 1.40, 0.95) },
-      tuba: { pos: new THREE.Vector3(4.30, 1.45, 2.80), target: new THREE.Vector3(4.55, 1.15, 0.45) },
-      tuba_closeup: { pos: new THREE.Vector3(4.25, 1.45, 1.35), target: new THREE.Vector3(4.55, 1.30, 0.45) },
-      frenchHorn: { pos: new THREE.Vector3(4.35, 1.51, 2.45), target: new THREE.Vector3(4.16, 1.29, 1.22) },
-      frenchHorn_closeup: { pos: new THREE.Vector3(4.30, 1.45, 2.05), target: new THREE.Vector3(4.16, 1.29, 1.22) },
       sax: { pos: new THREE.Vector3(3.00, 1.40, 2.94), target: new THREE.Vector3(3.34, 1.20, 1.85) },
       sax_closeup: { pos: new THREE.Vector3(3.10, 1.33, 2.64), target: new THREE.Vector3(3.35, 1.19, 1.84) },
       clarinet: { pos: new THREE.Vector3(3.55, 1.47, 3.19), target: new THREE.Vector3(2.35, 1.30, 2.20) },
@@ -113,6 +105,7 @@ export class CameraController {
     this._choirPresets(local);
     this._stringsPresets(local);
     for (const kind of BOWED_SOLOS) this._bowedPresets(kind, local);
+    for (const kind of BRASS_SOLOS) this._brassSoloPresets(kind, local);
     this._brassPresets(local);
     for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
@@ -213,7 +206,8 @@ export class CameraController {
       const [width, height] = soloRow || {
         oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
         piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12], panFlute: [2.24, 1.12],
-        violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2]
+        violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
+        trumpet: [1.46, 0.64], trombone: [2.45, 0.98], tuba: [1.05, 1.59], frenchHorn: [1.46, 0.96]
       }[solo];
       const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const clearHeight = Math.max(0.5, 1 - 265 / this.domElement.clientHeight);
@@ -332,6 +326,24 @@ export class CameraController {
       pos: local(0.12, 0.16, kind === 'bassoon' ? 0.68 : 0.49),
       target: local(0.012, 0.017, 0.025)
     };
+  }
+
+  _brassSoloPresets(name, local) {
+    const kind = soloFamily(name);
+    if (kind === 'trombone') {
+      // Include the outer bow at seventh position, even in portrait.
+      this.presets[name] = { pos: local(-0.43, 0.47, 2.06), target: local(-0.39, 0.125, 0.14) };
+      this.presets[name + '_closeup'] = { pos: local(-0.43, 0.23, 0.84), target: local(-0.08, 0.12, 0.05) };
+    } else if (kind === 'tuba') {
+      this.presets[name] = { pos: local(-0.205, 0.654, 1.90), target: local(0.13, 0.289, 0.05) };
+      this.presets[name + '_closeup'] = { pos: local(-0.19, 0.37, 0.90), target: local(0, 0.125, 0.10) };
+    } else if (kind === 'frenchHorn') {
+      this.presets[name] = { pos: local(-0.05, 0.202, 1.39), target: local(0.12, 0.125, 0.17) };
+      this.presets[name + '_closeup'] = { pos: local(-0.22, 0.18, 0.66), target: local(0, 0.03, 0.05) };
+    } else {
+      this.presets[name] = { pos: local(-0.16, 0.19, 1.04), target: local(-0.042, 0.072, 0) };
+      this.presets[name + '_closeup'] = { pos: local(0.04, 0.17, 0.59), target: local(0, 0.06, 0) };
+    }
   }
 
   _brassPresets(local) {
@@ -614,44 +626,8 @@ export class CameraController {
       return;
     }
 
-    if (name.startsWith('trumpet')) {
-      // Hero concert framing: gleaming brass bell, pistons, and mouthpipe fill the frame
-      this.presets[name] = {
-        pos: localToWorld(-0.15, 0.08, 1.15),
-        target: localToWorld(0.05, 0.0, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.25, 0.06, 0.85),
-        target: localToWorld(0.0, 0.0, 0.0)
-      };
-      return;
-    }
-
-    if (name.startsWith('trombone')) {
-      // Complete concert framing: entire bell, slide, tuning crook & counterweight
-      this.presets[name] = {
-        pos: localToWorld(-0.08, 0.18, 1.50),
-        target: localToWorld(-0.08, 0.06, 0.0)
-      };
-      // Intimate close-up: mouthpiece inserted in leadpipe, inner brace and slide mechanics
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.04, 0.06, 0.55),
-        target: localToWorld(0.06, -0.02, 0.0)
-      };
-      return;
-    }
-
-    if (name.startsWith('tuba')) {
-      // Complete concert framing: entire body, monumental upright bell, valves & floor stand
-      this.presets[name] = {
-        pos: localToWorld(0.0, 0.05, 2.75),
-        target: localToWorld(0.0, -0.15, 0.0)
-      };
-      // Intimate close-up: 4 front-action valves, leadpipe, deep cup mouthpiece
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.10, 0.12, 0.95),
-        target: localToWorld(-0.02, 0.04, 0.08)
-      };
+    if (BRASS_SOLOS.includes(soloFamily(name))) {
+      this._brassSoloPresets(name, localToWorld);
       return;
     }
 
@@ -702,19 +678,6 @@ export class CameraController {
       this.presets[`${name}_bell`] = {
         pos: localToWorld(0.07, -0.14, 0.22),
         target: localToWorld(0.0, -0.16, 0.02)
-      };
-      return;
-    }
-
-    if (name.startsWith('frenchHorn')) {
-      // 3/4 golden perspective: wide flared bell, circular hoop, 4-rotor valve cluster & double-S loop
-      this.presets[name] = {
-        pos: localToWorld(0.25, 0.16, 1.25),
-        target: localToWorld(0.06, -0.06, 0.02)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.20, 0.10, 0.85),
-        target: localToWorld(0.06, -0.06, 0.02)
       };
       return;
     }
@@ -874,7 +837,7 @@ export class CameraController {
     this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
-    const sideClearance = activeKeys.some(id => [...BOWED_SOLOS, 'panFlute'].includes(soloFamily(id))) ? 1.32 : 0.65;
+    const sideClearance = activeKeys.some(id => [...BOWED_SOLOS, 'panFlute', 'trombone'].includes(soloFamily(id))) ? 1.32 : 0.65;
     const hasBass = activeKeys.some(id => soloFamily(id) === 'doubleBass');
     const rowHeight = hasBass ? 3.12 : activeKeys.includes('cello') ? 2.54 : 2.18;
     this.soloRow = activeKeys.length > 1 && activeKeys.every(soloFamily)

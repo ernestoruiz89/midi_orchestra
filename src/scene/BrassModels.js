@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { Trumpet3D } from './Trumpet3D.js';
-import { Trombone3D } from './Trombone3D.js';
-import { FrenchHorn3D } from './FrenchHorn3D.js';
-import { Tuba3D } from './Tuba3D.js';
+import { TrumpetModel } from './TrumpetModel.js';
+import { TromboneModel } from './TromboneModel.js';
+import { FrenchHornModel } from './FrenchHornModel.js';
+import { TubaModel } from './TubaModel.js';
 import { polished } from './PolishedMetal.js';
 import { mergeStaticMeshes } from './StaticMeshes.js';
 
-const TYPES = { trumpet: Trumpet3D, trombone: Trombone3D, horn: FrenchHorn3D, tuba: Tuba3D };
+const TYPES = { trumpet: TrumpetModel, trombone: TromboneModel, horn: FrenchHornModel, tuba: TubaModel };
 
 function pistonDetails(model, kind) {
   const tuba = kind === 'tuba';
-  const steel = model.silverMaterial;
+  const steel = model.finishes.nickel;
   const ring = (parent, radius, x, y, z, thickness = 0.0007) => {
     const bead = new THREE.Mesh(new THREE.TorusGeometry(radius, thickness, 6, 32), steel);
     bead.rotation.x = Math.PI / 2;
@@ -43,7 +43,7 @@ function pistonDetails(model, kind) {
       [-0.074, 0.04, 0.081], [-0.107, 0.07, 0.095], [-0.107, 0.18, 0.099],
       [-0.082, 0.205, 0.099], [-0.057, 0.18, 0.099], [-0.057, 0.04, 0.083]
     ].map(point => new THREE.Vector3(...point)));
-    body.add(new THREE.Mesh(new THREE.TubeGeometry(path, 48, 0.009, 16), model.brassMaterial));
+    body.add(new THREE.Mesh(new THREE.TubeGeometry(path, 48, 0.009, 16), model.finishes.gold));
     for (const x of [-0.107, -0.057]) ring(body, 0.010, x, 0.154, 0.099, 0.0015);
   }
 }
@@ -78,14 +78,14 @@ function hornMechanics(model) {
     parent.add(mesh);
     return mesh;
   };
-  const nickel = model.silverMaterial;
+  const nickel = model.finishes.nickel;
   const winding = new THREE.CatmullRomCurve3([
     [0.012, 0.009, 0.041], [0.071, 0.052, 0.02], [0.092, 0.098, 0.018],
     [0.04, 0.131, 0.018], [-0.074, 0.108, 0.016], [-0.121, 0.035, 0.024],
     [-0.116, -0.071, 0.03], [-0.044, -0.117, 0.018], [0.058, -0.083, 0],
     [0.056, -0.023, -0.008], [0.012, 0.009, 0.033]
   ].map(point => new THREE.Vector3(...point)));
-  part(model.hornBody, new THREE.TubeGeometry(winding, 90, 0.0068, 12), model.brassMaterial, 0, 0, 0);
+  part(model.hornBody, new THREE.TubeGeometry(winding, 90, 0.0068, 12), model.finishes.gold, 0, 0, 0);
   part(model.hornBody, new THREE.CylinderGeometry(0.004, 0.004, 0.095, 12).rotateZ(-1.18),
     nickel, 0.108, 0.032, 0);
   model.valves.forEach(({ group }, i) => {
@@ -96,7 +96,7 @@ function hornMechanics(model) {
       [-0.008, -0.005, 0], [-0.012, -0.019, 0.024], [-0.012, -length, 0.031],
       [0, -length - 0.012, 0.031], [0.012, -length, 0.031], [0.012, -0.019, 0.024], [0.008, -0.005, 0]
     ].map(p => new THREE.Vector3(...p)));
-    part(casing, new THREE.TubeGeometry(curve, 48, 0.0048, 10), model.brassMaterial, 0, 0, 0);
+    part(casing, new THREE.TubeGeometry(curve, 48, 0.0048, 10), model.finishes.gold, 0, 0, 0);
     for (const x of [-0.012, 0.012]) {
       part(casing, new THREE.CylinderGeometry(0.0058, 0.0058, 0.01, 16), nickel, x, -0.034, 0.027);
     }
@@ -104,7 +104,7 @@ function hornMechanics(model) {
     part(casing, new THREE.CylinderGeometry(0.003, 0.003, 0.03, 12).rotateZ(Math.PI / 2), nickel, 0, 0.018, 0.006);
     if (i !== 2) {
       part(casing, new THREE.CylinderGeometry(0.005, 0.005, 0.029, 14).rotateZ(1.212),
-        model.brassMaterial, 0.016, -0.006, 0);
+        model.finishes.gold, 0.016, -0.006, 0);
     }
     // Crank and ball joint on the lever. Keep the link independent of both pivots.
     part(group, new THREE.CylinderGeometry(0.0022, 0.0022, 0.012, 12).rotateX(Math.PI / 2),
@@ -115,17 +115,25 @@ function hornMechanics(model) {
     rotor.name = 'rotor-' + i;
     rotor.position.z = 0.015;
     casing.add(rotor);
-    part(rotor, new THREE.BoxGeometry(0.011, 0.005, 0.004), model.brassMaterial, 0.0025, 0, 0);
+    part(rotor, new THREE.BoxGeometry(0.011, 0.005, 0.004), model.finishes.gold, 0.0025, 0, 0);
     part(rotor, new THREE.CylinderGeometry(0.003, 0.003, 0.004, 12).rotateX(Math.PI / 2), nickel, crankPin.x, crankPin.y, crankPin.z);
   });
 }
 
+// Keep the rim origins in their original coordinate frames. Rigid meshes can
+// then be batched without losing the attachment points needed by soloists.
+function markOpening(rim, name) {
+  const anchor = new THREE.Object3D();
+  anchor.name = name;
+  anchor.position.copy(rim.position);
+  rim.parent.add(anchor);
+}
+
 function template(kind, finishes) {
-  const model = new TYPES[kind](new THREE.Group(), { section: true });
+  const model = new TYPES[kind](finishes);
   const root = model.group;
-  root.removeFromParent();
-  root.position.set(0, 0, 0);
-  root.rotation.set(0, 0, 0);
+  markOpening(model.mouthpieceRim, 'mouthpiece-opening');
+  markOpening(model.bellRim, 'bell-opening');
   if (kind === 'horn') hornMechanics(model);
   if (kind === 'tuba' || kind === 'trumpet') pistonDetails(model, kind);
   if (kind === 'trumpet') model.valves.reverse(); // first valve nearest the mouthpiece
@@ -136,11 +144,6 @@ function template(kind, finishes) {
   const batches = new Map();
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
-    if (mesh.material === model.brassMaterial) mesh.material = finishes.gold;
-    else if (mesh.material === model.innerBellMaterial) mesh.material = finishes.bell;
-    else if (mesh.material === model.silverMaterial || mesh.material === model.chromeMaterial) {
-      mesh.material = finishes.nickel;
-    }
     if (mesh.name.startsWith('link-')) return;
     let anchor = mesh.parent;
     while (anchor !== root && !/^(valve-|rotor-|slide$)/.test(anchor.name)) anchor = anchor.parent;

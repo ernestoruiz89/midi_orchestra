@@ -75,14 +75,8 @@ export const instrumentFactories = {
     return instrument;
   },
   doubleBass: scene => new DoubleBass3D(scene),
-  trumpet: (scene) => {
-    const instrument = new Trumpet3D(scene);
-    return instrument;
-  },
-  frenchHorn: (scene) => {
-    const instrument = new FrenchHorn3D(scene);
-    return instrument;
-  },
+  trumpet: scene => new Trumpet3D(scene),
+  frenchHorn: scene => new FrenchHorn3D(scene),
   sax: (scene) => {
     const instrument = new Saxophone3D(scene);
     return instrument;
@@ -175,14 +169,8 @@ export const instrumentFactories = {
     const instrument = new TubularBells3D(scene);
     return instrument;
   },
-  trombone: (scene) => {
-    const instrument = new Trombone3D(scene);
-    return instrument;
-  },
-  tuba: (scene) => {
-    const instrument = new Tuba3D(scene);
-    return instrument;
-  },
+  trombone: scene => new Trombone3D(scene),
+  tuba: scene => new Tuba3D(scene),
   guitar_2: (scene) => {
     const instrument = new Guitar3D(scene, { index: 2 });
     instrument.group.position.set(1.90, 1.15, 0.65);
@@ -219,13 +207,7 @@ export const instrumentFactories = {
     instrument.group.visible = false;
     return instrument;
   },
-  trumpet_2: (scene) => {
-    const instrument = new Trumpet3D(scene);
-    instrument.group.position.set(4.85, 1.40, 0.75);
-    instrument.brassMaterial.color.setHex(0xd0d8e4); // Chrome/Silver Trumpet
-    instrument.group.visible = false;
-    return instrument;
-  },
+  trumpet_2: scene => new Trumpet3D(scene, 'nickel'),
   sax_2: (scene) => {
     const instrument = new Saxophone3D(scene);
     instrument.group.position.set(3.85, 1.25, 2.35);

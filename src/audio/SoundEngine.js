@@ -1,6 +1,6 @@
 import * as Tone from 'tone';
 import { WOODWINDS } from './WoodwindParts.js';
-import { BOWED_SOLOS, soloFamily } from './SoloParts.js';
+import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from './SoloParts.js';
 import Soundfont from 'soundfont-player';
 import { WorkletSynthesizer } from 'spessasynth_lib';
 
@@ -1233,6 +1233,28 @@ export class SoundEngine {
 
   _buildSoloSynth(id) {
     const family = soloFamily(id);
+    if (family === 'trumpet') {
+      this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 1.0,
+        modulationIndex: 3.5,
+        oscillator: { type: 'sawtooth' },
+        modulation: { type: 'sine' },
+        envelope: { attack: 0.035, decay: 0.3, sustain: 0.75, release: 0.3 },
+        modulationEnvelope: { attack: 0.03, decay: 0.2, sustain: 0.6, release: 0.2 }
+      }).connect(this.channels[id]);
+      return;
+    }
+    if (BRASS_SOLOS.includes(family)) {
+      const envelope = {
+        frenchHorn: { attack: 0.08, decay: 0.4, sustain: 0.7, release: 0.6 },
+        trombone: { attack: 0.05, decay: 0.35, sustain: 0.8, release: 0.4 },
+        tuba: { attack: 0.08, decay: 0.45, sustain: 0.85, release: 0.5 }
+      }[family];
+      this.synths[id] = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: 'sawtooth' }, envelope
+      }).connect(this.channels[id]);
+      return;
+    }
     if (family === 'doubleBass') {
       this.synths[id] = new Tone.PolySynth(Tone.Synth, {
         oscillator: { type: 'triangle' },
@@ -1298,16 +1320,6 @@ export class SoundEngine {
       envelope: { attack: 0.004, decay: 1.4, sustain: 0.25, release: 0.9 }
     }).connect(this.channels.guitar);
 
-    // Trumpet / Brass: Swelling brass FM
-    this.synths.trumpet = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 1.0,
-      modulationIndex: 3.5,
-      oscillator: { type: 'sawtooth' },
-      modulation: { type: 'sine' },
-      envelope: { attack: 0.035, decay: 0.3, sustain: 0.75, release: 0.3 },
-      modulationEnvelope: { attack: 0.03, decay: 0.2, sustain: 0.6, release: 0.2 }
-    }).connect(this.channels.trumpet);
-
     // Synth / Leads
     this.synths.synth = new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 2.0,
@@ -1328,7 +1340,7 @@ export class SoundEngine {
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', ...BOWED_SOLOS]) this._buildSoloSynth(id);
+    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1359,24 +1371,6 @@ export class SoundEngine {
       oscillator: { type: 'sine' },
       envelope: { attack: 0.001, decay: 2.8, sustain: 0.04, release: 2.2 }
     }).connect(this.channels.tubularBells);
-
-    // French Horn: Warm brass model
-    this.synths.frenchHorn = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.08, decay: 0.4, sustain: 0.7, release: 0.6 }
-    }).connect(this.channels.frenchHorn);
-
-    // Trombone: Warm rich tenor brass model
-    this.synths.trombone = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.05, decay: 0.35, sustain: 0.8, release: 0.4 }
-    }).connect(this.channels.trombone);
-
-    // Tuba: Deep resonant bass brass model
-    this.synths.tuba = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.08, decay: 0.45, sustain: 0.85, release: 0.5 }
-    }).connect(this.channels.tuba);
 
     // Clarinet: Warm hollow reed model
     this.synths.clarinet = new Tone.PolySynth(Tone.Synth, {
@@ -1894,15 +1888,11 @@ export class SoundEngine {
       this.synths.hammond?.releaseAll();
       this.synths.pipeOrgan?.releaseAll();
       if (this.synths.guitar) this.synths.guitar.releaseAll();
-      if (this.synths.trumpet) this.synths.trumpet.releaseAll();
       if (this.synths.synth) this.synths.synth.releaseAll();
       if (this.synths.sax) this.synths.sax.releaseAll();
       if (this.synths.xylophone) this.synths.xylophone.releaseAll();
       this.synths.vibraphone?.releaseAll();
       if (this.synths.tubularBells) this.synths.tubularBells.releaseAll();
-      if (this.synths.frenchHorn) this.synths.frenchHorn.releaseAll();
-      if (this.synths.trombone) this.synths.trombone.releaseAll();
-      if (this.synths.tuba) this.synths.tuba.releaseAll();
       if (this.synths.harp) this.synths.harp.releaseAll();
       if (this.synths.harmonica) this.synths.harmonica.releaseAll();
       if (this.synths.accordion) this.synths.accordion.releaseAll();

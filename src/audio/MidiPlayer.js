@@ -1,7 +1,7 @@
 import * as toneMidi from '@tonejs/midi';
 import { readSongPreset, writeSongPreset, deleteSongPreset } from './SongPresets.js';
 import { WOODWIND_LABEL, WOODWIND_PROGRAMS, WOODWINDS, woodwindFamily, woodwindProgram } from './WoodwindParts.js';
-import { BOWED_SOLOS, soloFamily } from './SoloParts.js';
+import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from './SoloParts.js';
 import { KaraokeParser } from './KaraokeParser.js';
 const Midi = toneMidi.Midi || toneMidi.default?.Midi || toneMidi.default || toneMidi;
 
@@ -30,7 +30,7 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
 const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', ...WOODWINDS]);
-const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, 'trumpet', 'trombone', 'tuba', 'frenchHorn']);
+const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, ...BRASS_SOLOS]);
 const NAMED_PROGRAMS = new Set(['hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
 const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;

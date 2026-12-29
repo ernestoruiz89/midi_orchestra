@@ -37,7 +37,9 @@ With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models,
 
 ## Orchestral brass
 
-General MIDI Brass Section (program 61, counting from zero) creates a stage with three trumpets, two French horns, two trombones and a four-valve tuba. Choose **Brass** in **MIDI Track Mapping** to use it with another track. The mixer controls the section as a whole. Separate solo programs keep their original models.
+General MIDI Brass Section (program 61, counting from zero) creates a stage with three trumpets, two French horns, two trombones and a four-valve tuba. Choose **Brass** in **MIDI Track Mapping** to use it with another track. The mixer controls the section as a whole.
+
+Trumpet (56), Trombone (57), Tuba (58), Muted Trumpet (59) and French Horn (60) use individual floating models from the section. The pitch drives the trumpet and tuba pistons, the seven trombone slide positions and the horn’s rotary valves. Each solo MIDI channel has its own camera, mixer strip, air stream at the mouthpiece and expanding waves at the bell. A solo can play alone or alongside the full brass section.
 
 The section plays a single note in unison and distributes chords from high to low. Track names such as **Trumpets**, **Horn II**, **Trombones** or **Tuba** assign specific parts. The animation uses the open harmonics of each instrument to select valves and slide positions. Only the display folds notes into the playable range. Use **Valve detail** to inspect the pistons and **Trombones** to see the slides.
 

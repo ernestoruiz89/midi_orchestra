@@ -224,7 +224,7 @@ export class SceneManager {
       violin: { width: 1.84, depth: 0.82, priority: 62 },
       viola: { width: 1.84, depth: 0.86, priority: 63 },
       trumpet: { width: 1.65, depth: 1.05, priority: 54 },
-      trombone: { width: 1.7, depth: 1.5, priority: 56 },
+      trombone: { width: 2.2, depth: 1.5, priority: 56 },
       tuba: { width: 1.8, depth: 1.5, priority: 53 },
       frenchHorn: { width: 1.6, depth: 1.2, priority: 55 },
       sax: { width: 1.55, depth: 1.1, priority: 58 },
@@ -1164,6 +1164,7 @@ export class SceneManager {
 
         instrument.group.updateWorldMatrix(true, true);
         const box = new THREE.Box3().setFromObject(instrument.group);
+        instrument.expandLayoutBounds?.(box);
         const size = box.getSize(new THREE.Vector3());
         const centerOffset = box.getCenter(new THREE.Vector3()).sub(instrument.group.position);
         const finalCenter = targetPosition.clone().add(centerOffset);

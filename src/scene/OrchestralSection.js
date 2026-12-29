@@ -55,7 +55,7 @@ export class OrchestralSection {
 
   _divide() {
     const parts = new Map();
-    // One bow follows the last attack, returning to the previous held
+    // A soloist follows the last attack, returning to the previous held
     // pitch on release. A full section distributes simultaneous voices.
     const sounding = this.players.length === 1 ? this.notes.slice(-1) : this.notes;
     const allSeats = this.players.map(p => p.seat);
