@@ -31,7 +31,7 @@ These zero-based General MIDI programs each have a dedicated 3D instrument. Use 
 | 10 | Music box | Pinned cylinder, gearing, winding key and 30 tines |
 | 12 | Marimba | 61 wooden bars, graduated resonators and four mallets |
 | 77 | Shakuhachi | Five finger holes, breath and bell waves |
-| 79 | Ocarina | Twelve holes including two thumb holes and two subholes |
+| 79 | Ocarina | Glazed blue ceramic, engraved silver collar, gold inlays and twelve recessed holes with animated fingering |
 | 104 | Sitar | Seven playing strings above sympathetic strings |
 | 106 | Shamisen | Three strings and a moving bachi |
 | 107 | Koto | Thirteen strings with individual bridges |

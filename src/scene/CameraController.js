@@ -183,8 +183,9 @@ export class CameraController {
     const vibes = name.startsWith('vibraphone') || (name === 'overview' && this.soloVibraphone);
     const solo = soloFamily(name === 'overview' ? this.soloInstrument : name);
     const soloRow = name === 'overview' && this.soloRow;
-    if (soloRow || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
-      const [width, height] = soloRow || SOLO_VIEWS[solo]?.frame || {
+    const detailFrame = name.endsWith('_closeup') && SOLO_VIEWS[solo]?.detailFrame;
+    if (soloRow || detailFrame || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
+      const [width, height] = soloRow || detailFrame || SOLO_VIEWS[solo]?.frame || {
         sax: [1.04, 1.48], oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
         guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96],
         recorder: [0.86, 1.36], harmonica: [1.44, 0.75],

@@ -76,4 +76,32 @@ for(const kind of CATALOG_IDS) {
   const bounds=new THREE.Box3().setFromObject(m.group,true);
   assert.ok(!bounds.isEmpty() && bounds.min.y>=-0.0001 && bounds.max.y<3,kind);
 }
-console.log('Verified 13 GM parts, EN/ES labels, channel grouping, 128 pitches per model, mechanics and release.');
+// A note light sits inside a real bore. From outside, a ray through its
+// centre must reach the back of the recess without hitting the front shell.
+const triangleCounts = [];
+for (const mobile of [false,true]) {
+  const scene = new THREE.Scene();
+  scene.userData.sceneManager = { isMobilePerformanceMode: mobile };
+  const model = instrumentFactories.ocarina(scene);
+  model.onNoteOn(69,0.8);
+  step(model,10);
+  scene.updateMatrixWorld(true);
+  for (const {cover} of model.holes) {
+    assert.ok(cover.visible);
+    const origin = cover.getWorldPosition(new THREE.Vector3());
+    const axis = cover.getWorldDirection(new THREE.Vector3());
+    const ray = new THREE.Raycaster(origin.addScaledVector(axis,0.1),axis.negate());
+    const hit = ray.intersectObject(model.fixed)[0];
+    assert.ok(hit?.distance > 0.1 && hit.distance < 0.13);
+  }
+  model.onNoteOn(89,0.8);
+  step(model,10);
+  assert.ok(model.holes.every(h => !h.cover.visible));
+  let triangles = 0;
+  model.fixed.traverse(m => {
+    if (m.isMesh) triangles += (m.geometry.index ?? m.geometry.attributes.position).count / 3;
+  });
+  triangleCounts.push(triangles);
+}
+assert.ok(triangleCounts[1] < triangleCounts[0]);
+console.log('Verified 13 GM parts, EN/ES labels, channel grouping, 128 pitches per model, mechanics, ocarina bores and release.');
