@@ -185,6 +185,8 @@
     <button class="cam-btn" data-preset="englishHorn" data-i18n="camera.englishHorn">English horn</button>
     <button class="cam-btn" data-preset="bassoon" data-i18n="camera.bassoon">Bassoon</button>
     <button class="cam-btn" data-preset="piccolo" data-i18n="camera.piccolo">Piccolo</button>
+    <button class="cam-btn" data-preset="panFlute" data-i18n="camera.panFlute">Pan Flute</button>
+    <button class="cam-btn" data-preset="panFlute_closeup" data-i18n="camera.panFlutePipes">Pipe detail</button>
     <button class="cam-btn" data-preset="choir" data-i18n="camera.choir">🎶 Choir</button>
     <button class="cam-btn" data-preset="choir_closeup" data-i18n="camera.choirHigh">Sopranos &amp; altos</button>
     <button class="cam-btn" data-preset="choir_low" data-i18n="camera.choirLow">Tenors &amp; basses</button>
@@ -505,6 +507,19 @@
             <span class="strip-name" data-i18n="instruments.piccolo">Piccolo</span>
           </div>
           <div class="vu-meter"><div class="vu-fill" id="vu-mix-piccolo"></div></div>
+          <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
+          <div class="strip-buttons">
+            <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>
+            <button class="btn-solo" title="Solo" data-i18n-title="mixer.soloTitle">S</button>
+          </div>
+        </div>
+
+        <div class="mixer-strip" data-inst="panFlute">
+          <div class="strip-header">
+            <span class="strip-icon">🪈</span>
+            <span class="strip-name" data-i18n="instruments.panFlute">Pan Flute</span>
+          </div>
+          <div class="vu-meter"><div class="vu-fill" id="vu-mix-panFlute"></div></div>
           <input type="range" class="vertical-slider" min="0" max="1" step="0.01" value="1" />
           <div class="strip-buttons">
             <button class="btn-mute" title="Mute" data-i18n-title="mixer.muteTitle">M</button>

@@ -1,4 +1,5 @@
 import { Piano3D } from './Piano3D.js';
+import { PanFlute3D } from './PanFlute3D.js';
 import { Woodwind3D } from './Woodwind3D.js';
 import { BrassSection3D } from './BrassSection3D.js';
 import { StringSection3D } from './StringSection3D.js';
@@ -48,6 +49,7 @@ export const instrumentFactories = {
   englishHorn: scene => new Woodwind3D(scene, 'englishHorn'),
   bassoon: scene => new Woodwind3D(scene, 'bassoon'),
   piccolo: scene => new Woodwind3D(scene, 'piccolo'),
+  panFlute: scene => new PanFlute3D(scene),
   hammond: scene => new Hammond3D(scene),
   pipeOrgan: scene => new PipeOrgan3D(scene),
   piano: (scene) => {

@@ -474,7 +474,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
-          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
+          'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'cello', 'flute',
           'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -1009,7 +1009,7 @@ export class UIManager {
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
       { id: 'strings', label: i18n.t('camera.strings') },
       { id: 'brass', label: i18n.t('camera.brass') },
-      ...['oboe', 'englishHorn', 'bassoon', 'piccolo'].map(id => ({ id, label: i18n.t('camera.' + id) })),
+      ...['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute'].map(id => ({ id, label: i18n.t('camera.' + id) })),
       { id: 'choir', label: i18n.t('camera.choir') },
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
@@ -1362,14 +1362,23 @@ export class UIManager {
       strip.querySelector('.vu-fill').id = 'vu-mix-' + id;
       strip.querySelector('output')?.remove();
       const label = strip.querySelector('.strip-name');
-      for (const [target, prefix] of [[clone, 'camera'], [label, 'instruments']]) {
+      const labels = [[clone, 'camera.' + family], [label, 'instruments.' + family]];
+      if (family === 'panFlute') {
+        const detail = clone.cloneNode(false);
+        detail.dataset.preset = id + '_closeup';
+        labels.push([detail, 'camera.panFlutePipes']);
+        document.querySelector('[data-preset="panFlute_closeup"]').after(clone, detail);
+        buttons.push(detail);
+      } else {
+        button.after(clone);
+      }
+      for (const [target, translation] of labels) {
         target.removeAttribute('data-i18n');
         const text = document.createElement('span');
-        text.dataset.i18n = prefix + '.' + family;
+        text.dataset.i18n = translation;
         text.textContent = i18n.t(text.dataset.i18n);
         target.replaceChildren(text, '\u00a0' + number);
       }
-      button.after(clone);
       channel.after(strip);
       buttons.push(clone);
       this._bindMixerStrips([strip]);
@@ -1398,7 +1407,9 @@ export class UIManager {
       this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
       this.sceneManager.allInstruments.strings?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.brass?.setTracks(this.midiPlayer.trackInfos);
-      this.sceneManager.allInstruments.vibraphone?.setScore(this.midiPlayer.events);
+      for (const id of activeList) {
+        this.sceneManager.allInstruments[id]?.setScore?.(this.midiPlayer.events, id);
+      }
       this.sceneManager.allInstruments.choir?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.hammond?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.pipeOrgan?.setTracks(this.midiPlayer.trackInfos);
@@ -1424,6 +1435,7 @@ export class UIManager {
         btn.style.display = 'inline-flex';
       } else {
         const isPresent = activeSet.has(preset) || (preset === 'guitar_neck' && activeSet.has('guitar')) ||
+          (preset.endsWith('_closeup') && activeSet.has(preset.slice(0, -8))) ||
           (preset.startsWith('pipeOrgan_') && activeSet.has('pipeOrgan')) ||
           (preset.startsWith('hammond_') && activeSet.has('hammond')) ||
           (preset.startsWith('vibraphone_') && activeSet.has('vibraphone')) ||

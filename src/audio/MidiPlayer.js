@@ -152,7 +152,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 68-71: Pipes / Reeds
   68: 'oboe', 69: 'englishHorn', 70: 'bassoon', 71: 'clarinet',
   // 72-79: Pipes / Woodwinds (74 = Recorder / Flauta Dulce)
-  72: 'piccolo', 73: 'flute', 74: 'recorder', 75: 'flute', 76: 'flute', 77: 'flute', 78: 'flute', 79: 'flute',
+  72: 'piccolo', 73: 'flute', 74: 'recorder', 75: 'panFlute', 76: 'flute', 77: 'flute', 78: 'flute', 79: 'flute',
   // 80-87: Synth Lead
   80: 'synth', 81: 'synth', 82: 'synth', 83: 'synth', 84: 'synth', 85: 'synth', 86: 'synth', 87: 'synth',
   // 88-95: Synth Pad
@@ -237,7 +237,7 @@ export class MidiPlayer {
       choir: 0,
       strings: 0,
       brass: 0,
-      oboe: 0, englishHorn: 0, bassoon: 0, piccolo: 0,
+      oboe: 0, englishHorn: 0, bassoon: 0, piccolo: 0, panFlute: 0,
       hammond: 0,
       pipeOrgan: 0,
       drums: 0,
@@ -659,7 +659,7 @@ export class MidiPlayer {
     }
 
     // K. Flute / Woodwinds:
-    if (/\b(flutes?|flautas?|pan\s*flute|whistle|ocarina)\b/i.test(trackName)) {
+    if (/\b(flutes?|flautas?|whistle|ocarina)\b/i.test(trackName)) {
       return 'flute';
     }
 

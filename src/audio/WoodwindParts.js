@@ -1,6 +1,6 @@
 // Each woodwind has its own model, channel routing and camera.
 export const WOODWIND_PROGRAMS = Object.freeze({
-  oboe: 68, englishHorn: 69, bassoon: 70, clarinet: 71, piccolo: 72, flute: 73
+  oboe: 68, englishHorn: 69, bassoon: 70, clarinet: 71, piccolo: 72, flute: 73, panFlute: 75
 });
 export const WOODWINDS = Object.keys(WOODWIND_PROGRAMS);
 export const WOODWIND_LABEL = /\b(?:wood[ -]?winds?|vientos?[ -](?:de[ -])?madera|maderas)\b/i;
@@ -12,6 +12,7 @@ export function woodwindFamily(id) {
 
 export function woodwindProgram(name = '') {
   const label = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('_', ' ');
+  if (/\b(?:pan[ -]?(?:flutes?|pipes?)|flautas? (?:de )?pan|flute de pan|zamponas?|samponas?|sikus?|antara)\b/i.test(label)) return 75;
   if (/\b(?:piccolos?|flautin(?:es)?|ottavino)\b/i.test(label)) return 72;
   if (/\b(?:english horn|cor anglais|corno inglese?|englischhorn)\b/i.test(label)) return 69;
   if (/\b(?:oboes?|hautbois)\b/i.test(label)) return 68;

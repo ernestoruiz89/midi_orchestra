@@ -105,7 +105,7 @@ export const GM_PROGRAM_MAP = {
   72: { sf: 'piccolo', bus: 'piccolo' },
   73: { sf: 'flute', bus: 'flute' },
   74: { sf: 'recorder', bus: 'recorder' },
-  75: { sf: 'pan_flute', bus: 'flute' },
+  75: { sf: 'pan_flute', bus: 'panFlute' },
   76: { sf: 'blown_bottle', bus: 'flute' },
   77: { sf: 'shakuhachi', bus: 'flute' },
   78: { sf: 'whistle', bus: 'flute' },
@@ -192,7 +192,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
-      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'drums', 'bass',
+      'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
       'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'cello',
@@ -607,6 +607,7 @@ export class SoundEngine {
       case 'englishHorn': return 0.12;
       case 'bassoon': return -0.08;
       case 'piccolo': return 0.16;
+      case 'panFlute': return -0.12;
       case 'flute': return 0.18;
       case 'recorder': return 0.20;
       case 'guitar': return 0.28;
@@ -1230,7 +1231,7 @@ export class SoundEngine {
 
   _buildWindSynth(id) {
     this.synths[id] = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: ['piccolo', 'flute'].includes(woodwindFamily(id)) ? 'sine' : 'triangle' },
+      oscillator: { type: ['piccolo', 'panFlute', 'flute'].includes(woodwindFamily(id)) ? 'sine' : 'triangle' },
       envelope: { attack: 0.035, decay: 0.11, sustain: 0.76, release: 0.14 }
     }).connect(this.channels[id]);
   }
@@ -1308,7 +1309,7 @@ export class SoundEngine {
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo']) this._buildWindSynth(id);
+    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute']) this._buildWindSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1478,6 +1479,7 @@ export class SoundEngine {
           englishHorn: 'english_horn',
           bassoon: 'bassoon',
           piccolo: 'piccolo',
+          panFlute: 'pan_flute',
           hammond: 'drawbar_organ',
           pipeOrgan: 'church_organ',
           guitar: 'electric_guitar_clean',

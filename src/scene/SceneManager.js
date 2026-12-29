@@ -204,6 +204,7 @@ export class SceneManager {
       brass: { width: 4.4, depth: 2.68, priority: 96 },
       oboe: { width: 0.65, depth: 0.70, priority: 57 },
       englishHorn: { width: 0.68, depth: 0.72, priority: 57 },
+      panFlute: { width: 2.14, depth: 1.06, priority: 56 },
       piccolo: { width: 1.25, depth: 0.60, priority: 56 },
       bassoon: { width: 0.79, depth: 0.75, priority: 56 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
@@ -1323,6 +1324,7 @@ export class SceneManager {
       englishHorn: 'flute',
       bassoon: 'flute',
       piccolo: 'flute',
+      panFlute: 'flute',
       hammond: 'piano',
       pipeOrgan: 'piano',
       drums: 'drum',
@@ -1463,7 +1465,7 @@ export class SceneManager {
       const instObj = this.allInstruments[key];
       if (instObj && instObj.group?.visible && typeof instObj.update === 'function') {
         if (key === 'choir') instObj.update(delta, transport?.karaokeFrame);
-        else if (key === 'vibraphone') instObj.update(delta, transport);
+        else if (key === 'vibraphone' || woodwindFamily(key) === 'panFlute') instObj.update(delta, transport);
         else instObj.update(delta);
       }
     }

@@ -19,6 +19,14 @@ The model has 37 aluminum bars from F3 to F6. The display shifts out-of-range no
 
 With Vite running, use `node scripts/verify-vibraphone.mjs` to check strikes, rolls, MIDI routing, playback and camera views.
 
+## Pan flute
+
+The Pan Flute (GM program 75, zero-based) uses a curved row of 25 chromatic bamboo pipes. Tracks named Pan Flute, Panpipes, Zampoña or Siku also select it when the MIDI program is unspecified. Choose **Pipe detail** for a close view of the blowing edge.
+
+The rack starts moving before each attack so the new pipe reaches the same playing position on the beat. Each part fits a two-octave range. Wider parts use octave equivalents for outlying notes. Simultaneous notes on one channel follow the strongest attack visually while all pitches still sound. Separate channels move independently.
+
+Run `node scripts/verify-pan-flute.mjs` with Vite running to test contact positions, timing, playback speed, channel isolation and camera controls.
+
 ## Independent woodwinds
 
 General MIDI programs 68–73 (counting from zero) select the oboe, English horn, bassoon, clarinet, piccolo and concert flute respectively. Each instrument has its own camera, mixer and visibility during rests. Multiple tracks for the same instrument on the same MIDI channel share a model. Separate channels get their own numbered controls.

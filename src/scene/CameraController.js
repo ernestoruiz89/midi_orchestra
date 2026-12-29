@@ -119,7 +119,7 @@ export class CameraController {
     this._choirPresets(local);
     this._stringsPresets(local);
     this._brassPresets(local);
-    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo']) this._windPresets(kind, local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -217,7 +217,7 @@ export class CameraController {
     if (windRow || (wind && !name.endsWith('_closeup'))) {
       const [width, height] = windRow || {
         oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
-        piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12]
+        piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12], panFlute: [2.24, 1.12]
       }[wind];
       const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const clearHeight = Math.max(0.5, 1 - 265 / this.domElement.clientHeight);
@@ -299,6 +299,12 @@ export class CameraController {
 
   _windPresets(name, local) {
     const kind = woodwindFamily(name);
+    if (kind === 'panFlute') {
+      // Leave room for both ends of the rack to slide through the playing position.
+      this.presets[name] = { pos: local(0.22, 0.58, 1.44), target: local(0, 0.07, -0.085) };
+      this.presets[name + '_closeup'] = { pos: local(-0.12, 0.68, 0.65), target: local(0, 0.30, 0) };
+      return;
+    }
     const x = kind === 'bassoon' ? 0.065 : 0;
     const y = { oboe: 0.07, englishHorn: 0.07, bassoon: 0.15, piccolo: 0.02 }[kind];
     const distance = { oboe: 1.68, englishHorn: 1.94, bassoon: 2.43, piccolo: 0.94 }[kind];
@@ -364,7 +370,7 @@ export class CameraController {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (['oboe', 'englishHorn', 'bassoon', 'piccolo'].includes(woodwindFamily(name))) {
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute'].includes(woodwindFamily(name))) {
       this._windPresets(name, localToWorld);
       return;
     }
@@ -882,8 +888,9 @@ export class CameraController {
     this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
+    const sideClearance = activeKeys.includes('panFlute') ? 1.32 : 0.65;
     this.windRow = activeKeys.length > 1 && activeKeys.every(woodwindFamily)
-      ? [size.x + 0.65, 2.18] : null;
+      ? [size.x + sideClearance, 2.18] : null;
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
     const widthDistance = size.x / (2 * Math.tan(horizontalFov / 2));
