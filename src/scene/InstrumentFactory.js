@@ -82,10 +82,7 @@ export const instrumentFactories = {
   violin: scene => new Violin3D(scene),
   viola: scene => new Viola3D(scene),
   cello: scene => new Cello3D(scene),
-  flute: (scene) => {
-    const instrument = new Flute3D(scene);
-    return instrument;
-  },
+  flute: scene => new Flute3D(scene),
   vibraphone: scene => new Vibraphone3D(scene),
   xylophone: (scene) => {
     const instrument = new Xylophone3D(scene);
@@ -206,13 +203,7 @@ export const instrumentFactories = {
   violin_2: scene => new Violin3D(scene, true),
   cello_2: scene => new Cello3D(scene, true),
   doubleBass_2: scene => new DoubleBass3D(scene, true),
-  flute_2: (scene) => {
-    const instrument = new Flute3D(scene);
-    instrument.group.position.set(2.3, 1.30, 2.4);
-    instrument.silverMaterial.color.setHex(0xe8b898); // Rose Gold Concert Flute
-    instrument.group.visible = false;
-    return instrument;
-  },
+  flute_2: scene => new Flute3D(scene, 0xe8b898), // Rose gold
   bass_2: (scene) => {
     const instrument = new Bass3D(scene);
     instrument.group.position.set(-2.9, 0.95, -1.0);

@@ -35,6 +35,8 @@ Choose the specific instrument in **MIDI Track Mapping**. Existing Woodwinds ass
 
 The floating B-flat clarinet (program 71, counting from zero) uses a grenadilla body, silver rings and linked pads. The keys warm in color as they move. The reed stream follows sustained notes, and each attack sends a wave out of the bell. Only the fingering is transposed to written pitch. The sound stays at concert pitch.
 
+The concert flute (program 73) has five open-hole keys, a C foot and separate fingerings across three octaves. The air stream crosses the gold lip plate while a note is held. The rings and linked pads pivot on their rods and a wave leaves the foot on each attack. A second flute has its own rose-gold finish, keys and air stream.
+
 With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models, independent releases, routing, cameras and playback alongside the string section.
 
 ## Saxophone

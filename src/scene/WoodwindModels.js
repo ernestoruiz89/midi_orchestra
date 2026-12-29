@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeStaticMeshes } from './StaticMeshes.js';
+import { buildFlute, addFluteCup } from './FluteModel.js';
 import { buildClarinet } from './ClarinetModel.js';
 import { polished } from './PolishedMetal.js';
 
@@ -44,12 +45,23 @@ function finishes() {
 }
 
 // Centimetres. Bore runs up Y. All finger holes face +Z before posing.
-export function buildWoodwind(kind) {
+export function buildWoodwind(kind, metalColor) {
   const m = finishes();
   const body = new THREE.Group();
   const keys = [];
   const metal = m.nickel;
-  const toneHole = kind === 'clarinet' ? new THREE.MeshBasicMaterial({ color: 0x0a0809 }) : m.bore;
+  if (metalColor !== undefined) metal.color.setHex(metalColor);
+  const buildSolo = { clarinet: buildClarinet, flute: buildFlute }[kind];
+  const toneHole = buildSolo ? new THREE.MeshBasicMaterial({ color: 0x0a0809 }) : m.bore;
+  // Model geometry uses cm. The shared air effects use metres.
+  const anchor = (name, y, z) => {
+    const node = new THREE.Object3D();
+    node.name = name;
+    node.position.set(0, y, z);
+    node.scale.setScalar(100);
+    body.add(node);
+  };
+
   const mesh = (geometry, material, x, y, z) => {
     const piece = new THREE.Mesh(geometry, material);
     piece.position.set(x, y, z);
@@ -125,12 +137,15 @@ export function buildWoodwind(kind) {
       const pivot = new THREE.Group();
       pivot.name = 'key-' + keys.length;
       pivot.position.copy(point(span, y, axisZ));
+      // A separate finish lets each moving assembly reflect its own travel.
+      const finish = buildSolo ? polished(0xe4e9f2) : m.cups;
+      finish.vertexColors = true;
       const add = (geometry, a, b, c, color = 0xffffff) => {
         const tint = new THREE.Color(color);
         const values = new Float32Array(geometry.attributes.position.count * 3);
         for (let i = 0; i < values.length; i += 3) tint.toArray(values, i);
         geometry.setAttribute('color', new THREE.BufferAttribute(values, 3));
-        const item = new THREE.Mesh(geometry, m.cups);
+        const item = new THREE.Mesh(geometry, finish);
         item.position.set(a, b, c);
         pivot.add(item);
       };
@@ -140,7 +155,9 @@ export function buildWoodwind(kind) {
         -(span - side * size * 0.65) / 2, 0, 0);
       add(new THREE.SphereGeometry(0.158, 10, 6), 0, 0, 0.075, 0xf4cf96);
       add(new THREE.TorusGeometry(size * 0.83, 0.105, 8, 24), -span, 0, 0);
-      if (ring) {
+      if (kind === 'flute') {
+        addFluteCup(add, span, size, ring);
+      } else if (ring) {
         add(new THREE.TorusGeometry(size * 0.71, 0.115, 8, 24), -span, 0, -0.14);
       } else {
         add(disk(size * 0.89, 0.17), -span, 0, -0.05);
@@ -151,7 +168,7 @@ export function buildWoodwind(kind) {
       mergeStaticMeshes(pivot, [...pivot.children]);
       pivot.rotation.y = angle;
       body.add(pivot);
-      keys.push({ index, angle, side, pivot, travel: 0, lift: Math.asin(Math.min(0.56, 0.72 * size / Math.abs(span))) });
+      keys.push({ index, angle, side, pivot, finish, travel: 0, lift: Math.asin(Math.min(0.56, 0.72 * size / Math.abs(span))) });
     });
   }
 
@@ -178,8 +195,8 @@ export function buildWoodwind(kind) {
     });
   }
 
-  if (kind === 'clarinet') {
-    buildClarinet({ body, keys, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers });
+  if (buildSolo) {
+    buildSolo({ anchor, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers });
   } else if (kind === 'piccolo') {
     const finish = m.ebony;
     const r = 1.33;

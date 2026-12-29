@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import * as THREE from 'three';
 import midi from '@tonejs/midi';
+import { Flute3D } from '../src/scene/Flute3D.js';
 import { Clarinet3D } from '../src/scene/Clarinet3D.js';
 import { Woodwind3D } from '../src/scene/Woodwind3D.js';
 import { GM_PROGRAM_TO_INSTRUMENT, MidiPlayer } from '../src/audio/MidiPlayer.js';
@@ -37,9 +38,10 @@ player.trackInstrumentOverrides = { 0: 'woodwinds', 1: 'woodwinds', 2: 'woodwind
 player._processTracks({ tracks: [part('Maderas', 0, 69), part('Maderas', 1), part('Oboe', 2)] });
 assert.deepEqual(player.getActiveInstruments(), ['englishHorn', 'flute', 'oboe']);
 
-for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon', 'clarinet']) {
+for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon', 'clarinet', 'flute']) {
   const scene = new THREE.Scene();
-  const wind = kind === 'clarinet' ? new Clarinet3D(scene) : new Woodwind3D(scene, kind);
+  const Model = { clarinet: Clarinet3D, flute: Flute3D }[kind] ?? Woodwind3D;
+  const wind = Model === Woodwind3D ? new Model(scene, kind) : new Model(scene);
   assert.equal(scene.children.length, 1);
   assert.equal(wind.group.children.length, 1);
   assert.ok(new THREE.Box3().setFromObject(wind.group, true).min.y > 0.22);
@@ -72,6 +74,52 @@ for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon', 'clarinet']) {
   wind.reset();
   assert.ok(!wind.note && wind.keys.every(k => k.travel === 0));
 }
+
+// Concert flute. The stream runs across the lip, while the wave travels
+// down the bore. Covering the low C closes both foot keys and all six fingers.
+const flute = new Flute3D(new THREE.Scene());
+const advance = frames => { for (let f = 0; f < frames; f++) flute.update(1 / 60); };
+const down = index => flute.keys.find(k => k.index === index).travel > 0.999;
+const fingers = () => [0, 1, 2, 3, 4, 5].filter(down);
+flute.onNoteOn(60, 0.87, 0, 0, 5);
+advance(6);
+const jet = flute.airIntake.rings[2].mesh;
+const pulse = flute.waves.rings[0];
+assert.ok(jet.visible && jet.position.x > 0 && jet.position.y === 0 && jet.position.z > 0);
+assert.ok(pulse.visible && pulse.position.y < 0 && pulse.scale.x > 1);
+const distance = jet.position.length();
+advance(1);
+assert.ok(jet.position.length() < distance);
+advance(120);
+assert.ok(!pulse.visible && flute.airIntake.active);
+assert.deepEqual(fingers(), [0, 1, 2, 3, 4, 5]);
+assert.ok(down(12) && down(13) && !down(7) && down(16));
+assert.equal(flute.keys.filter(k => k.index === 2 && k.travel > 0.999).length, 2);
+assert.equal(flute.keys[0].finish.color.getHex(), 0xffbf60);
+
+// Octave venting and trills must not be derived from pitch class alone.
+for (const [pitch, pressed, extras] of [
+  [62, [0, 1, 2, 3, 4, 5], []], [74, [1, 2, 3, 4, 5], []],
+  [86, [1, 2], [7]], [94, [3], [8]], [95, [0, 2], [9]], [96, [0, 1, 2, 3], [6]]
+]) {
+  flute.onNoteOn(pitch, 0.55, 2.2, 1, 0.25);
+  advance(12);
+  assert.deepEqual(fingers(), pressed);
+  assert.deepEqual([6, 7, 8, 9, 12, 13].filter(down), extras);
+  flute.onNoteOff(pitch, false, 1);
+}
+advance(14);
+assert.ok(flute.note.pitch === 60 && down(13) && flute.airIntake.velocity === 0.87);
+flute.onNoteOff(60, false, 0);
+advance(48);
+assert.ok(flute.airIntake.rings.every(r => !r.mesh.visible));
+flute.onNoteOn(80, 0.7, 7, 0, 0.005);
+flute.onNoteOff(80, false, 0);
+advance(1);
+assert.ok(flute.airIntake.active && flute.waves.rings.some(r => r.visible));
+flute.reset();
+assert.ok(!flute.airIntake.active && flute.waves.rings.every(r => !r.visible));
+assert.ok(flute.keys.every(k => k.finish.color.getHex() === 0xe4e9f2));
 
 // A B-flat clarinet overblows at the twelfth. The same six rings close on
 // concert D3 and A4, but only the latter opens the register vent.
@@ -226,8 +274,52 @@ try {
     engine.triggerNoteOn('bassoon', 'C4', 0.7, undefined, 70, 2, 'bassoon_2');
     return calls;
   }), ['oboe', 'bassoon', 'second']);
+  const duet = new midi.Midi();
+  for (const channel of [0, 1]) {
+    const t = duet.addTrack();
+    t.channel = channel;
+    t.instrument.number = 73;
+    t.addNote({ midi: 60, time: 0, duration: channel ? 5 : 1, velocity: 0.85 });
+  }
+  await page.evaluate(bytes => app.midiPlayer.loadMidiData(new Uint8Array(bytes).buffer, 'Flutes.mid'), [...duet.toArray()]);
+  assert.deepEqual(await page.evaluate(async () => {
+    const { midiPlayer: p, sceneManager: s } = app;
+    p.seek(2);
+    await p.play();
+    const { flute: a, flute_2: b } = s.allInstruments;
+    const active = [a.airIntake.active, b.airIntake.active, b.note.pitch];
+    const separate = b.group.position.x - a.group.position.x > 1.6 && a.keys[0].finish !== b.keys[0].finish;
+    p.stop();
+    return [active, separate, !a.note && !b.note && !b.airIntake.active];
+  }), [[false, true, 60], true, true]);
+
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    await page.setViewport({ width, height });
+    await page.waitForFunction(() => Math.abs(app.sceneManager.camera.aspect - innerWidth / innerHeight) < 0.01);
+    assert.ok(await page.evaluate(() => {
+      const s = app.sceneManager;
+      const f = s.allInstruments.flute_2;
+      s.cameraController.setPreset('flute_2', 0);
+      s.camera.updateMatrixWorld();
+      f.onNoteOn(86);
+      for (let i = 0; i < 21; i++) f.update(1 / 60);
+      f.group.updateWorldMatrix(true, true);
+      const point = f.group.position.clone();
+      let fits = true;
+      f.group.traverseVisible(mesh => {
+        if (!mesh.isMesh) return;
+        const coords = mesh.geometry.attributes.position;
+        for (let i = 0; i < coords.count; i++) {
+          point.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld).project(s.camera);
+          if (Math.abs(point.x) > 0.99 || Math.abs(point.y) > 0.70) fits = false;
+        }
+      });
+      f.reset();
+      return fits && f.group.visible && s.cameraController.currentPreset === 'flute_2';
+    }), 'Whole flute and effects fit the camera at ' + width);
+  }
   assert.deepEqual(errors, []);
-  console.log('Verified six independent woodwinds, clarinet keys, air, bell waves, overlapping notes, MIDI playback and strings.');
+  console.log('Verified six independent woodwinds, flute and clarinet keys, air, bell waves, overlapping notes, MIDI playback and strings.');
 } finally {
   await browser.close();
 }

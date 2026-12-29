@@ -1,22 +1,14 @@
 import * as THREE from 'three';
-import { polished } from './PolishedMetal.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Dimensions in centimetres, with the bell lip at y=0. Only the effect
 // anchors convert back to metres for the shared reed and bell effects.
-export function buildClarinet({ body, keys, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers }) {
+export function buildClarinet({ anchor, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers }) {
   const radius = 1.51;
   const silver = m.nickel;
   const wood = m.ebony;
   wood.color.setHex(0x151213);
-  const anchor = (name, y, z) => {
-    const node = new THREE.Object3D();
-    node.name = name;
-    node.position.set(0, y, z);
-    node.scale.setScalar(100);
-    body.add(node);
-  };
 
   // Turn the bell wall back in on itself. The silver lip is an annulus,
   // leaving the bore open even when the camera looks into the bell.
@@ -100,14 +92,6 @@ export function buildClarinet({ body, keys, m, mesh, turned, cylinder, ball, rod
   levers(0, 20.56, 1.76, -1, [11, 10]);
   levers(0, 31.87, 1.61, 1, [9, 8, 7]);
   levers(0, 42.65, 1.52, -1, [6]);
-
-  // Give the movable hardware its own finish after batching. No draw calls
-  // are added and neighbouring keys can reflect different amounts of light.
-  for (const key of keys) {
-    key.finish = polished(0xe4e9f2);
-    key.finish.vertexColors = true;
-    for (const part of key.pivot.children) part.material = key.finish;
-  }
 
   // Long transmission rods, pillar heads and bridge over the centre joint.
   for (const side of [-1, 1]) {

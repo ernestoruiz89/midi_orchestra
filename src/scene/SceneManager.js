@@ -819,7 +819,7 @@ export class SceneManager {
       if (soloRow) {
         // Keep independent instruments side by side with stable positions
         // during rests. Leave room for each bow to travel in both directions.
-        const widths = remaining.map(unit => ({ flute: 1.23, clarinet: 0.64 }[unit.family] ?? unit.width));
+        const widths = remaining.map(unit => unit.family === 'clarinet' ? 0.64 : unit.width);
         let edge = -widths.reduce((sum, width) => sum + width, 0) / 2;
         remaining.forEach((unit, i) => {
           const x = edge + widths[i] / 2;

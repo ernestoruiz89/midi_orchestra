@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { buildWoodwind } from './WoodwindModels.js';
+import { AirIntakeEffect } from './AirIntakeEffect.js';
+import { BellWaves } from './BellWaves.js';
+
+const silver = new THREE.Color(0xe4e9f2);
+const warm = new THREE.Color(0xffbf60);
 
 const MODELS = {
   // Model length in cm, on-stage length in metres, pitch, yaw and roll.
+  flute:       [67.0, 1.47, -0.33, -0.23,  1.75],
   clarinet:    [67.0, 1.34, -0.48,  0.26,  0.34],
   piccolo:     [67.6, 0.98,  0.01, -0.15, 1.42],
   oboe:        [63.0, 1.18, -0.19,  0.22, -0.14],
@@ -13,12 +19,12 @@ const MODELS = {
 // Six main finger holes, ordered from the top of the bore to the foot.
 // Model the main fingerings and register changes, not alternate fingerings.
 // Accidentals also move the side, trill and foot pads on each instrument.
-const FLUTE =    [63, 55, 31, 23, 15,  7,  7,  3,  3,  1,  1,  0];
+const PICCOLO =  [63, 55, 31, 23, 15,  7,  7,  3,  3,  1,  1,  0];
 const REED =     [63, 63, 31, 23, 15,  7,  7,  3,  3,  1,  2,  0];
 const BASSOON =  [63, 47, 31, 23, 15,  7,  7,  3,  5,  1,  2,  0];
 // Lowest concert pitch, six-hole reference pitch, register interval and chart.
 const REGISTER = {
-  piccolo: [74, 74, 12, FLUTE],
+  piccolo: [74, 74, 12, PICCOLO],
   oboe: [58, 62, 12, REED], englishHorn: [52, 55, 12, REED],
   bassoon: [34, 41, 12, BASSOON]
 };
@@ -50,15 +56,15 @@ function fingering(pitch, kind) {
 }
 
 export class Woodwind3D {
-  constructor(scene, kind, chart = fingering) {
+  constructor(scene, kind, chart = fingering, finish) {
     this.fingering = chart;
     this.kind = kind;
     this.group = new THREE.Group();
     this.group.name = kind;
-    this.group.position.y = kind === 'piccolo' ? 1.42 : 1.28;
+    this.group.position.y = kind === 'piccolo' || kind === 'flute' ? 1.42 : 1.28;
     scene.add(this.group);
     const [length, size] = MODELS[kind];
-    const { body, keys } = buildWoodwind(kind);
+    const { body, keys } = buildWoodwind(kind, finish);
     this.keys = keys;
     this.root = new THREE.Group();
     this.root.scale.setScalar(size / length);
@@ -133,5 +139,47 @@ export class Woodwind3D {
     this.root.position.set(0, 0.016 * sway + lift, 0.9 * lift);
     this.root.rotation.set(pitch - lift * 1.6, yaw + Math.sin(this.time * 0.97) * 0.043,
       roll + 0.013 * sway - lift * 0.65, 'YXZ');
+  }
+}
+
+// Flute and clarinet share the same pressure, key highlights and note lifecycle.
+// Effect anchors live on the instrument and rotate with its bore.
+export class WoodwindWithAir3D extends Woodwind3D {
+  constructor(scene, kind, chart, { intake, wave, finish }) {
+    super(scene, kind, chart, finish);
+    this.airIntake = new AirIntakeEffect(this.root.getObjectByName('mouthpiece-opening'), intake);
+    this.waves = new BellWaves(this.root.getObjectByName('bell-opening'), wave);
+  }
+
+  onNoteOn(pitch, velocity = 0.8, time, track, duration) {
+    super.onNoteOn(pitch, velocity, time, track, duration);
+    this.airIntake.start(velocity);
+    this.waves.emit(this.airIntake.velocity);
+  }
+
+  onNoteOff(pitch, force, track) {
+    super.onNoteOff(pitch, force, track);
+    if (this.note) this.airIntake.start(this.note.velocity);
+    else if (!this.hold && !this.attack) this.airIntake.stop();
+  }
+
+  reset() {
+    super.reset();
+    this.airIntake.stop(true);
+    this.waves.reset();
+    this._lightKeys();
+  }
+
+  _lightKeys() {
+    // A warm reflection follows the key's actual travel, including the release.
+    for (const key of this.keys) key.finish.color.lerpColors(silver, warm, key.travel);
+  }
+
+  update(dt) {
+    super.update(dt);
+    this._lightKeys();
+    if (!this.note && !this.hold && this.airIntake.active) this.airIntake.stop();
+    this.airIntake.update(dt);
+    this.waves.update(dt);
   }
 }

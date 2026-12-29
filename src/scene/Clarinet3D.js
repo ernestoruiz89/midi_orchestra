@@ -1,10 +1,4 @@
-import * as THREE from 'three';
-import { Woodwind3D } from './Woodwind3D.js';
-import { AirIntakeEffect } from './AirIntakeEffect.js';
-import { BellWaves } from './BellWaves.js';
-
-const silver = new THREE.Color(0xe4e9f2);
-const warm = new THREE.Color(0xffbf60);
+import { WoodwindWithAir3D } from './Woodwind3D.js';
 
 // Boehm system, written E3 through G6. Bits 0–5 follow the two hands
 // from top to bottom. The upper register repeats the low one a twelfth up.
@@ -38,45 +32,11 @@ function clarinetFingering(pitch) {
   return register | thumb | altissimo[written - 85];
 }
 
-export class Clarinet3D extends Woodwind3D {
+export class Clarinet3D extends WoodwindWithAir3D {
   constructor(scene) {
-    super(scene, 'clarinet', clarinetFingering);
-    // The two attachment points travel with the same body as the keywork.
-    this.airIntake = new AirIntakeEffect(this.root.getObjectByName('mouthpiece-opening'), { distance: 0.108 });
-    this.waves = new BellWaves(this.root.getObjectByName('bell-opening'), {
-      radius: 0.040, thickness: 0.0028, tubular: true, color: 0xffdf79, duration: 0.55, travel: -0.19, growth: 2.3
+    super(scene, 'clarinet', clarinetFingering, {
+      intake: { distance: 0.108 },
+      wave: { radius: 0.040, thickness: 0.0028, tubular: true, color: 0xffdf79, duration: 0.55, travel: -0.19, growth: 2.3 }
     });
-  }
-
-  onNoteOn(pitch, velocity = 0.8, time, track, duration) {
-    super.onNoteOn(pitch, velocity, time, track, duration);
-    this.airIntake.start(velocity);
-    this.waves.emit(this.airIntake.velocity);
-  }
-
-  onNoteOff(pitch, force, track) {
-    super.onNoteOff(pitch, force, track);
-    if (this.note) this.airIntake.start(this.note.velocity);
-    else if (!this.hold && !this.attack) this.airIntake.stop();
-  }
-
-  reset() {
-    super.reset();
-    this.airIntake.stop(true);
-    this.waves.reset();
-    this._lightKeys();
-  }
-
-  _lightKeys() {
-    // A warm reflection follows the key's actual travel, including the release.
-    for (const key of this.keys) key.finish.color.lerpColors(silver, warm, key.travel);
-  }
-
-  update(dt) {
-    super.update(dt);
-    this._lightKeys();
-    if (!this.note && !this.hold && this.airIntake.active) this.airIntake.stop();
-    this.airIntake.update(dt);
-    this.waves.update(dt);
   }
 }
