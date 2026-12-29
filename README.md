@@ -33,6 +33,8 @@ General MIDI programs 68–73 (counting from zero) select the oboe, English horn
 
 Choose the specific instrument in **MIDI Track Mapping**. Existing Woodwinds assignments retain the original woodwind program when available. Each formerly grouped part inherits the saved volume, mute and solo settings. Without a program or recognizable instrument name, a generic woodwind part defaults to flute.
 
+The floating B-flat clarinet (program 71, counting from zero) uses a grenadilla body, silver rings and linked pads. The keys warm in color as they move. The reed stream follows sustained notes, and each attack sends a wave out of the bell. Only the fingering is transposed to written pitch. The sound stays at concert pitch.
+
 With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models, independent releases, routing, cameras and playback alongside the string section.
 
 ## Saxophone

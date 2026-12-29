@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeStaticMeshes } from './StaticMeshes.js';
+import { buildClarinet } from './ClarinetModel.js';
 import { polished } from './PolishedMetal.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -48,6 +49,7 @@ export function buildWoodwind(kind) {
   const body = new THREE.Group();
   const keys = [];
   const metal = m.nickel;
+  const toneHole = kind === 'clarinet' ? new THREE.MeshBasicMaterial({ color: 0x0a0809 }) : m.bore;
   const mesh = (geometry, material, x, y, z) => {
     const piece = new THREE.Mesh(geometry, material);
     piece.position.set(x, y, z);
@@ -118,7 +120,7 @@ export function buildWoodwind(kind) {
       const chimney = cylinder(hole.x, y, hole.z, size * 0.74, depth, metal);
       chimney.quaternion.setFromUnitVectors(up, radial);
       const opening = point(0, y, r + 0.15);
-      const throat = cylinder(opening.x, y, opening.z, size * 0.58, 0.03, m.bore);
+      const throat = cylinder(opening.x, y, opening.z, size * 0.58, 0.03, toneHole);
       throat.quaternion.copy(chimney.quaternion);
       const pivot = new THREE.Group();
       pivot.name = 'key-' + keys.length;
@@ -176,7 +178,9 @@ export function buildWoodwind(kind) {
     });
   }
 
-  if (kind === 'piccolo') {
+  if (kind === 'clarinet') {
+    buildClarinet({ body, keys, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers });
+  } else if (kind === 'piccolo') {
     const finish = m.ebony;
     const r = 1.33;
     turned(0, [[0, r], [18, r], [48, r], [49, r - 0.05], [65, 1.03], [67, 1.07]], finish);

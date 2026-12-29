@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import * as THREE from 'three';
 import midi from '@tonejs/midi';
+import { Clarinet3D } from '../src/scene/Clarinet3D.js';
 import { Woodwind3D } from '../src/scene/Woodwind3D.js';
 import { GM_PROGRAM_TO_INSTRUMENT, MidiPlayer } from '../src/audio/MidiPlayer.js';
 import { songPresetKey } from '../src/audio/SongPresets.js';
@@ -36,9 +37,9 @@ player.trackInstrumentOverrides = { 0: 'woodwinds', 1: 'woodwinds', 2: 'woodwind
 player._processTracks({ tracks: [part('Maderas', 0, 69), part('Maderas', 1), part('Oboe', 2)] });
 assert.deepEqual(player.getActiveInstruments(), ['englishHorn', 'flute', 'oboe']);
 
-for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon']) {
+for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon', 'clarinet']) {
   const scene = new THREE.Scene();
-  const wind = new Woodwind3D(scene, kind);
+  const wind = kind === 'clarinet' ? new Clarinet3D(scene) : new Woodwind3D(scene, kind);
   assert.equal(scene.children.length, 1);
   assert.equal(wind.group.children.length, 1);
   assert.ok(new THREE.Box3().setFromObject(wind.group, true).min.y > 0.22);
@@ -71,6 +72,50 @@ for (const kind of ['piccolo', 'oboe', 'englishHorn', 'bassoon']) {
   wind.reset();
   assert.ok(!wind.note && wind.keys.every(k => k.travel === 0));
 }
+
+// A B-flat clarinet overblows at the twelfth. The same six rings close on
+// concert D3 and A4, but only the latter opens the register vent.
+const clarinet = new Clarinet3D(new THREE.Scene());
+const tick = n => { for (let i = 0; i < n; i++) clarinet.update(1 / 60); };
+const closed = i => clarinet.keys.find(k => k.index === i).travel > 0.999;
+const mainRings = () => [0, 1, 2, 3, 4, 5].filter(closed);
+clarinet.onNoteOn(50, 0.9, 0, 0, 5);
+tick(4);
+const air = clarinet.airIntake.rings[3].mesh;
+const wave = clarinet.waves.rings[0];
+assert.equal(air.parent.name, 'mouthpiece-opening');
+assert.equal(wave.parent.name, 'bell-opening');
+assert.ok(air.visible && air.position.y > 0 && air.material.opacity > 0);
+assert.ok(wave.visible && wave.position.y < 0 && wave.material.opacity > 0);
+const start = [air.position.y, wave.position.y, wave.scale.x];
+tick(1);
+assert.ok(air.position.y < start[0] && wave.position.y < start[1] && wave.scale.x > start[2]);
+tick(120);
+assert.ok(!wave.visible && clarinet.airIntake.active);
+assert.deepEqual(mainRings(), [0, 1, 2, 3, 4, 5]);
+assert.ok(!closed(6) && closed(14));
+clarinet.onNoteOn(69, 0.6, 2.2, 1, 0.4);
+tick(18);
+assert.ok(closed(6) && closed(14));
+assert.deepEqual(mainRings(), [0, 1, 2, 3, 4, 5]);
+clarinet.onNoteOff(69, false, 1);
+tick(18);
+assert.ok(!closed(6) && clarinet.note.pitch === 50 && clarinet.airIntake.velocity === 0.9);
+clarinet.onNoteOn(61, 0.72, 3, 0, 4);
+clarinet.onNoteOff(50, false, 0);
+tick(20);
+assert.deepEqual(mainRings(), [0, 1]);
+assert.ok(closed(9) && clarinet.airIntake.active);
+clarinet.onNoteOff(61, false, 0);
+tick(42);
+assert.ok(clarinet.airIntake.rings.every(r => !r.mesh.visible));
+clarinet.onNoteOn(68, 0.8, 0, 0, 0.005);
+clarinet.onNoteOff(68, false, 0);
+tick(1);
+assert.ok(clarinet.airIntake.active && wave.visible && clarinet.keys.some(k => k.travel > 0));
+clarinet.onNoteOff(68, true, 0);
+assert.ok(!clarinet.note && !clarinet.airIntake.active && !wave.visible);
+assert.ok(clarinet.keys.every(k => !k.travel && k.finish.color.getHex() === 0xe4e9f2));
 
 // Same pitch on two clarinet tracks, but only the first releases at one second.
 const score = new midi.Midi();
@@ -130,11 +175,14 @@ try {
     const models = Object.values(s.allInstruments);
     const separate = new Set(models.map(m => m.group.position.x)).size;
     p._processEventsWindow(-0.01, 1.1, { audio: false });
+    const reeds = [s.allInstruments.clarinet, s.allInstruments.clarinet_2];
+    for (const reed of reeds) for (let i = 0; i < 48; i++) reed.update(1 / 60);
+    const separateBreaths = reeds.map(reed => reed.airIntake.active);
     const bassoons = [s.allInstruments.bassoon.note.pitch, s.allInstruments.bassoon_2.note.pitch];
     p.stop();
-    return [p.getActiveInstruments(), sorted('.cam-btn[data-preset]'), sorted('.mixer-strip'), separate,
+    return [p.getActiveInstruments(), sorted('.cam-btn[data-preset]'), sorted('.mixer-strip'), separate, separateBreaths,
       bassoons, !s.allInstruments.bassoon.note, s.allInstruments.bassoon !== s.allInstruments.bassoon_2];
-  }), [ids, ['overview', ...ids].sort(), [...ids].sort(), 8, [48, 41], true, true]);
+  }), [ids, ['overview', ...ids].sort(), [...ids].sort(), 8, [false, true], [48, 41], true, true]);
 
   await page.click('#btn-play');
   await page.waitForFunction(() => app.soundEngine.gmSynthReady && app.midiPlayer.currentTime > 0.1);
@@ -144,13 +192,15 @@ try {
     p.seek(2);
     await p.play();
     const bassoons = [s.allInstruments.bassoon.note.pitch, s.allInstruments.bassoon_2.note.pitch];
+    const reeds = [s.allInstruments.clarinet, s.allInstruments.clarinet_2];
+    const restored = reeds.map(reed => reed.airIntake.active);
     const buses = audio.gmChannelInstances.slice(0, 8);
     const programList = p.trackInfos.map(t => t.programNumber);
     p.stop();
     document.querySelector('[data-inst="bassoon_2"] .btn-mute').click();
     document.querySelector('[data-preset="bassoon_2"]').click();
-    return [buses, programList, bassoons, !!audio.muted.bassoon_2, !!audio.muted.bassoon, s.cameraController.currentPreset];
-  }), [ids, programs, [48, 41], true, false, 'bassoon_2']);
+    return [buses, programList, bassoons, restored, reeds.every(reed => !reed.airIntake.active), !!audio.muted.bassoon_2, !!audio.muted.bassoon, s.cameraController.currentPreset];
+  }), [ids, programs, [48, 41], [false, true], true, true, false, 'bassoon_2']);
 
   assert.deepEqual(await page.evaluate(() => {
     const { midiPlayer: p, sceneManager: s } = app;
@@ -177,7 +227,7 @@ try {
     return calls;
   }), ['oboe', 'bassoon', 'second']);
   assert.deepEqual(errors, []);
-  console.log('Verified six independent woodwinds, solo models, key movement, separate channels, MIDI playback and strings.');
+  console.log('Verified six independent woodwinds, clarinet keys, air, bell waves, overlapping notes, MIDI playback and strings.');
 } finally {
   await browser.close();
 }

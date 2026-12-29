@@ -48,8 +48,6 @@ export class CameraController {
       banjo_closeup: { pos: new THREE.Vector3(1.75, 1.30, 2.65), target: new THREE.Vector3(1.95, 1.15, 1.25) },
       bass: { pos: new THREE.Vector3(-2.00, 1.35, 2.75), target: new THREE.Vector3(-2.00, 1.25, -0.10) },
       bass_closeup: { pos: new THREE.Vector3(-2.15, 1.25, 1.45), target: new THREE.Vector3(-2.05, 1.15, -0.10) },
-      clarinet: { pos: new THREE.Vector3(3.55, 1.47, 3.19), target: new THREE.Vector3(2.35, 1.30, 2.20) },
-      clarinet_closeup: { pos: new THREE.Vector3(3.18, 1.41, 2.85), target: new THREE.Vector3(2.38, 1.31, 2.22) },
       flute: { pos: new THREE.Vector3(1.60, 1.52, 3.05), target: new THREE.Vector3(1.60, 1.46, 1.80) },
       flute_closeup: { pos: new THREE.Vector3(1.60, 1.50, 2.65), target: new THREE.Vector3(1.60, 1.46, 1.80) },
       recorder: { pos: new THREE.Vector3(1.95, 0.83, 4.18), target: new THREE.Vector3(1.60, 0.76, 1.80) },
@@ -104,7 +102,7 @@ export class CameraController {
     for (const kind of BOWED_SOLOS) this._bowedPresets(kind, local);
     for (const kind of BRASS_SOLOS) this._brassSoloPresets(kind, local);
     this._brassPresets(local);
-    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax']) this._windPresets(kind, local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -202,7 +200,7 @@ export class CameraController {
     if (soloRow || (solo && !name.endsWith('_closeup'))) {
       const [width, height] = soloRow || {
         sax: [1.04, 1.48], oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
-        piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [0.78, 1.12], panFlute: [2.24, 1.12],
+        piccolo: [1.18, 0.44], flute: [1.38, 0.52], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
         violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
         trumpet: [1.46, 0.64], trombone: [2.45, 0.98], tuba: [1.05, 1.59], frenchHorn: [1.46, 0.96]
       }[solo];
@@ -309,6 +307,11 @@ export class CameraController {
 
   _windPresets(name, local) {
     const kind = soloFamily(name);
+    if (kind === 'clarinet') {
+      this.presets[name] = { pos: local(0.12, -0.20, 1.82), target: local(0.02, 0.046, 0.01) };
+      this.presets[name + '_closeup'] = { pos: local(0.38, 0.20, 0.67), target: local(-0.008, 0.026, 0.024) };
+      return;
+    }
     if (kind === 'sax') {
       this.presets[name] = { pos: local(-0.10, 0.42, 1.86), target: local(0, 0.038, 0.015) };
       this.presets[name + '_closeup'] = { pos: local(-0.31, 0.36, 0.81), target: local(-0.083, -0.016, 0.06) };
@@ -403,7 +406,7 @@ export class CameraController {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax'].includes(soloFamily(name))) {
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet'].includes(soloFamily(name))) {
       this._windPresets(name, localToWorld);
       return;
     }
@@ -667,19 +670,6 @@ export class CameraController {
       this.presets[`${name}_bell`] = {
         pos: localToWorld(0.07, -0.14, 0.22),
         target: localToWorld(0.0, -0.16, 0.02)
-      };
-      return;
-    }
-
-    if (name.startsWith('clarinet')) {
-      // 3/4 concert framing showcasing both the Boehm keywork and the ~37° forward playing angle
-      this.presets[name] = {
-        pos: localToWorld(0.70, 0.22, 1.35),
-        target: localToWorld(-0.05, 0.05, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.48, 0.16, 0.95),
-        target: localToWorld(-0.02, 0.06, 0.02)
       };
       return;
     }

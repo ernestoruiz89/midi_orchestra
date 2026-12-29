@@ -3,6 +3,7 @@ import { buildWoodwind } from './WoodwindModels.js';
 
 const MODELS = {
   // Model length in cm, on-stage length in metres, pitch, yaw and roll.
+  clarinet:    [67.0, 1.34, -0.48,  0.26,  0.34],
   piccolo:     [67.6, 0.98,  0.01, -0.15, 1.42],
   oboe:        [63.0, 1.18, -0.19,  0.22, -0.14],
   englishHorn: [84.5, 1.35, -0.16, -0.22, 0.14],
@@ -49,7 +50,8 @@ function fingering(pitch, kind) {
 }
 
 export class Woodwind3D {
-  constructor(scene, kind) {
+  constructor(scene, kind, chart = fingering) {
+    this.fingering = chart;
     this.kind = kind;
     this.group = new THREE.Group();
     this.group.name = kind;
@@ -66,20 +68,24 @@ export class Woodwind3D {
     this.root.add(body);
     this.group.add(this.root);
     this.time = 0;
-    this.reset();
+    this._resetMotion();
   }
 
   reset() {
+    this._resetMotion();
+  }
+
+  _resetMotion() {
     this.notes = [];
     this.note = this.pulse = null;
     this.attack = false;
     this.hold = this.breath = this.accent = 0;
     for (const key of this.keys) key.travel = 0;
-    this.update(0);
+    this._pose(0);
   }
 
   onNoteOn(pitch, velocity = 0.8, time = 0, track, duration = 0.5) {
-    this.note = { pitch, velocity, end: time + duration, track, mask: fingering(pitch, this.kind) };
+    this.note = { pitch, velocity, end: time + duration, track, mask: this.fingering(pitch, this.kind) };
     this.notes.push(this.note);
     this.pulse = this.note;
     this.attack = true;
@@ -100,6 +106,10 @@ export class Woodwind3D {
 
   update(dt) {
     this.time += dt;
+    this._pose(dt);
+  }
+
+  _pose(dt) {
     if (this.attack) {
       this.accent = this.pulse.velocity;
       this.hold = 0.057;

@@ -78,10 +78,7 @@ export const instrumentFactories = {
   trumpet: scene => new Trumpet3D(scene),
   frenchHorn: scene => new FrenchHorn3D(scene),
   sax: scene => new Saxophone3D(scene),
-  clarinet: (scene) => {
-    const instrument = new Clarinet3D(scene);
-    return instrument;
-  },
+  clarinet: scene => new Clarinet3D(scene),
   violin: scene => new Violin3D(scene),
   viola: scene => new Viola3D(scene),
   cello: scene => new Cello3D(scene),

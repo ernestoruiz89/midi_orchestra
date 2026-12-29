@@ -6,13 +6,17 @@ export class BellWaves {
   constructor(bell, wave, horizontal = false) {
     this.wave = wave;
     this.waveAxis = horizontal ? 'x' : 'y';
-    const geometry = horizontal
-      ? new THREE.TorusGeometry(wave.radius, wave.thickness, 8, 48).rotateY(Math.PI / 2)
-      : new THREE.RingGeometry(wave.radius - wave.thickness, wave.radius, 48).rotateX(-Math.PI / 2);
+    // A tubular wave stays visible even when a bell points almost across the screen.
+    const tubular = horizontal || wave.tubular;
+    const geometry = tubular
+      ? new THREE.TorusGeometry(wave.radius, wave.thickness, 8, 48)
+      : new THREE.RingGeometry(wave.radius - wave.thickness, wave.radius, 48);
+    if (horizontal) geometry.rotateY(Math.PI / 2);
+    else geometry.rotateX(-Math.PI / 2);
     this.rings = Array.from({ length: 4 }, () => {
       const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
         color: wave.color, transparent: true, opacity: 0, depthWrite: false,
-        side: horizontal ? THREE.FrontSide : THREE.DoubleSide
+        side: tubular ? THREE.FrontSide : THREE.DoubleSide
       }));
       ring.visible = false;
       bell.add(ring);
