@@ -88,7 +88,7 @@ export class CameraController {
     for (const kind of BRASS_SOLOS) this._brassSoloPresets(kind, local);
     this._brassPresets(local);
     for (const kind of FRETTED_SOLOS) this._frettedPresets(kind, local);
-    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute', 'harmonica', 'recorder']) this._windPresets(kind, local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'clarinet', 'flute', 'harmonica', 'recorder']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -186,7 +186,7 @@ export class CameraController {
     const detailFrame = name.endsWith('_closeup') && SOLO_VIEWS[solo]?.detailFrame;
     if (soloRow || detailFrame || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
       const [width, height] = soloRow || detailFrame || SOLO_VIEWS[solo]?.frame || {
-        sax: [1.04, 1.48], oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
+        oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
         guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96],
         recorder: [0.86, 1.36], harmonica: [1.44, 0.75],
         piccolo: [1.49, 0.665], flute: [2.08, 0.72], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
@@ -340,11 +340,6 @@ export class CameraController {
       this.presets[name + '_closeup'] = { pos: local(0.38, 0.20, 0.67), target: local(-0.008, 0.026, 0.024) };
       return;
     }
-    if (kind === 'sax') {
-      this.presets[name] = { pos: local(-0.10, 0.42, 1.86), target: local(0, 0.038, 0.015) };
-      this.presets[name + '_closeup'] = { pos: local(-0.31, 0.36, 0.81), target: local(-0.083, -0.016, 0.06) };
-      return;
-    }
     if (kind === 'panFlute') {
       // Leave room for both ends of the rack to slide through the playing position.
       this.presets[name] = { pos: local(0.22, 0.58, 1.44), target: local(0, 0.07, -0.085) };
@@ -438,7 +433,7 @@ export class CameraController {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute', 'harmonica', 'recorder'].includes(soloFamily(name))) {
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'clarinet', 'flute', 'harmonica', 'recorder'].includes(soloFamily(name))) {
       this._windPresets(name, localToWorld);
       return;
     }

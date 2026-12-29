@@ -1,3 +1,4 @@
+import { SAXES, SAX_PROGRAMS } from './SaxParts.js';
 import { useLightweightProfile } from '../deviceProfile.js';
 import { WorkletSynthesizer } from 'spessasynth_lib';
 import { CATALOG_IDS, CATALOG_PROGRAMS, SOLO_CATALOG } from './SoloCatalog.js';
@@ -103,10 +104,10 @@ export const GM_PROGRAM_MAP = {
   63: { sf: 'synth_brass_2', bus: 'trumpet' },
 
   // Reeds (64-71)
-  64: { sf: 'soprano_sax', bus: 'sax' },
-  65: { sf: 'alto_sax', bus: 'sax' },
-  66: { sf: 'tenor_sax', bus: 'sax' },
-  67: { sf: 'baritone_sax', bus: 'sax' },
+  64: { sf: 'soprano_sax', bus: 'sopranoSax' },
+  65: { sf: 'alto_sax', bus: 'altoSax' },
+  66: { sf: 'tenor_sax', bus: 'tenorSax' },
+  67: { sf: 'baritone_sax', bus: 'baritoneSax' },
   68: { sf: 'oboe', bus: 'oboe' },
   69: { sf: 'english_horn', bus: 'englishHorn' },
   70: { sf: 'bassoon', bus: 'bassoon' },
@@ -204,7 +205,7 @@ export class SoundEngine {
       'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
-      'trumpet_2', 'sax', 'sax_2', 'violin', 'violin_2', 'viola', 'cello',
+      'trumpet_2', ...SAXES, 'violin', 'violin_2', 'viola', 'cello',
       'cello_2', 'flute', 'flute_2', 'vibraphone', 'xylophone', 'xylophone_2', 'synth',
       'synth_2', 'synth_3', 'synth_4', 'frenchHorn', 'clarinet', 'cabasa',
       'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro',
@@ -580,7 +581,7 @@ export class SoundEngine {
   _buildInstrumentChannels(ctx, instrumentNames = [
     ...CATALOG_IDS,
     'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass',
-    'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'synth',
+    'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', ...SAXES, 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'synth',
     'frenchHorn', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
     'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap', 'tubularBells', 'trombone', 'tuba'
   ]) {
@@ -632,7 +633,10 @@ export class SoundEngine {
       case 'guitar': return 0.28;
       case 'acousticGuitar': return 0.12;
       case 'banjo': return 0.20;
-      case 'sax': return 0.35;
+      case 'sopranoSax': return 0.16;
+      case 'altoSax': return 0.35;
+      case 'tenorSax': return -0.14;
+      case 'baritoneSax': return -0.30;
       case 'trumpet': return 0.45;
       case 'trombone': return 0.42;
       case 'tuba': return 0.38;
@@ -1217,10 +1221,10 @@ export class SoundEngine {
       }).connect(this.channels[id]);
       return;
     }
-    if (family === 'sax') {
+    if (SAXES.includes(family)) {
       this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
         harmonicity: 2.0,
-        modulationIndex: 2.5,
+        modulationIndex: { sopranoSax: 1.85, altoSax: 2.5, tenorSax: 2.75, baritoneSax: 3.15 }[family],
         oscillator: { type: 'sawtooth' },
         envelope: { attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.35 }
       }).connect(this.channels[id]);
@@ -1326,7 +1330,7 @@ export class SoundEngine {
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    for (const id of [...CATALOG_IDS, 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
+    for (const id of [...CATALOG_IDS, 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', ...SAXES, ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1468,7 +1472,6 @@ export class SoundEngine {
           bass: 'electric_bass_finger',
           doubleBass: 'acoustic_bass',
           trumpet: 'trumpet',
-          sax: 'tenor_sax',
           violin: 'violin',
           viola: 'viola',
           cello: 'cello',
@@ -1488,7 +1491,7 @@ export class SoundEngine {
           timpani: 'timpani',
           recorder: 'recorder'
         };
-        const defaultName = defaultSfNames[baseInst] ?? GM_PROGRAM_MAP[CATALOG_PROGRAMS[baseInst]]?.sf;
+        const defaultName = defaultSfNames[baseInst] ?? GM_PROGRAM_MAP[SAX_PROGRAMS[baseInst] ?? CATALOG_PROGRAMS[baseInst]]?.sf;
         sfPlayer = this.soundfontPlayers[this._sampleKey(defaultName, instKey)];
       }
 

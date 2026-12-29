@@ -24,6 +24,13 @@ function model(load, name, ...args) {
   return variants(load, name, { base: (Type, scene) => new Type(scene, ...args) }).base;
 }
 
+function saxophone(load, name, id) {
+  return variants(load, name, {
+    [id]: (Type, scene) => new Type(scene),
+    [id + '_2']: (Type, scene) => new Type(scene, 'nickel'),
+  });
+}
+
 function keyboard(Type, scene, tier, synth = false) {
   const instrument = new Type(scene, { tier, hasStand: tier === 1 });
   if (tier > 1) instrument.group.visible = false;
@@ -87,10 +94,10 @@ export const instrumentFactories = {
     trumpet_2: (Trumpet3D, scene) => new Trumpet3D(scene, 'nickel'),
   }),
   frenchHorn: model(() => import('./FrenchHorn3D.js'), 'FrenchHorn3D'),
-  ...variants(() => import('./Saxophone3D.js'), 'Saxophone3D', {
-    sax: (Saxophone3D, scene) => new Saxophone3D(scene),
-    sax_2: (Saxophone3D, scene) => new Saxophone3D(scene, 'nickel'),
-  }),
+  ...saxophone(() => import('./SopranoSax3D.js'), 'SopranoSax3D', 'sopranoSax'),
+  ...saxophone(() => import('./AltoSax3D.js'), 'AltoSax3D', 'altoSax'),
+  ...saxophone(() => import('./TenorSax3D.js'), 'TenorSax3D', 'tenorSax'),
+  ...saxophone(() => import('./BaritoneSax3D.js'), 'BaritoneSax3D', 'baritoneSax'),
   clarinet: model(() => import('./Clarinet3D.js'), 'Clarinet3D'),
   ...variants(() => import('./Violin3D.js'), 'Violin3D', {
     violin: (Violin3D, scene) => new Violin3D(scene),

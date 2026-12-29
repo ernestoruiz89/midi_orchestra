@@ -1,3 +1,4 @@
+import { SAXES, SAX_PROGRAMS, namedSax, legacySaxIds } from './SaxParts.js';
 import { CATALOG_IDS, CATALOG_PROGRAMS, catalogInstrument } from './SoloCatalog.js';
 import * as toneMidi from '@tonejs/midi';
 import { readSongPreset, writeSongPreset, deleteSongPreset } from './SongPresets.js';
@@ -31,7 +32,7 @@ const MAX_VISUAL_CATCH_UP_SECONDS = 0.2;
 const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
 const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', ...WOODWINDS]);
-const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, ...BRASS_SOLOS]);
+const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, ...BRASS_SOLOS, ...SAXES]);
 const NAMED_PROGRAMS = new Set([...CATALOG_IDS, 'hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
 const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
@@ -120,7 +121,7 @@ export const DEFAULT_GM_PROGRAMS = {
   trombone: 57,
   tuba: 58,
   frenchHorn: 60,
-  sax: 66,
+  ...SAX_PROGRAMS,
   violin: 40,
   viola: 41,
   cello: 42,
@@ -167,7 +168,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 56-63: Brass
   56: 'trumpet', 57: 'trombone', 58: 'tuba', 59: 'trumpet', 60: 'frenchHorn', 61: 'brass', 62: 'trumpet', 63: 'trumpet',
   // 64-71: Reed
-  64: 'sax', 65: 'sax', 66: 'sax', 67: 'sax',
+  64: 'sopranoSax', 65: 'altoSax', 66: 'tenorSax', 67: 'baritoneSax',
   // 68-71: Pipes / Reeds
   68: 'oboe', 69: 'englishHorn', 70: 'bassoon', 71: 'clarinet',
   // 72-79: Pipes / Woodwinds (74 = Recorder / Flauta Dulce)
@@ -189,7 +190,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
 const VALID_3D_INSTRUMENTS = new Set([
   ...CATALOG_IDS,
   'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
-  'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
+  'trumpet', 'trombone', 'tuba', 'frenchHorn', ...SAXES, 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
 ]);
 
@@ -272,7 +273,6 @@ export class MidiPlayer {
       trumpet: 0,
       trombone: 0,
       tuba: 0,
-      sax: 0,
       violin: 0,
       viola: 0,
       cello: 0,
@@ -355,7 +355,7 @@ export class MidiPlayer {
     const pianoLayout = preset ? (PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto') : this.pianoLayout;
     const overrides = preset ? Object.fromEntries(
       Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
-        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds'))
+        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds' || instrument === 'sax'))
     ) : { ...this.trackInstrumentOverrides };
     const events = [];
     const trackInfos = [];
@@ -375,6 +375,8 @@ export class MidiPlayer {
       let channel = track.channel !== undefined ? track.channel : 0;
       const program = Number.isInteger(track.programNumber) ? track.programNumber : track.instrument?.number;
       let override = overrides?.[index];
+      // The former manual "sax" option selected the GM tenor sound.
+      if (override === 'sax') overrides[index] = override = 'tenorSax';
       const wasSection = override === 'woodwinds';
       if (wasSection) {
         // Migrate saved assignments without changing a known wind timbre.
@@ -518,6 +520,13 @@ export class MidiPlayer {
         }
       }
     }
+    if (preset?.mixer?.volumes?.sax != null) {
+      for (const [id, oldId] of legacySaxIds(trackInfos)) {
+        for (const values of [preset.mixer.volumes, preset.mixer.muted, preset.mixer.solo]) {
+          if (values && Object.hasOwn(values, oldId) && !Object.hasOwn(values, id)) values[id] = values[oldId];
+        }
+      }
+    }
     if (preset) this.soundEngine.applyMixerSettings(preset.mixer);
 
     // Pre-load accurate General MIDI soundfonts for this song
@@ -559,6 +568,8 @@ export class MidiPlayer {
 
     // 4. High-Precision Track Name Inspection (Arranger Intent for Program 0 or unassigned tracks)
     const label = trackName.replaceAll('_', ' ');
+    const sax = namedSax(label) ?? namedSax(track.instrument?.name);
+    if (sax) return sax;
     const catalog = catalogInstrument(label) ?? catalogInstrument(track.instrument?.name);
     if (catalog) return catalog;
     if (/\b(?:vibra(?:phones?)?|vibr[aá]fonos?|vibrafon[oi]?|vibes?)\b/i.test(label)) return 'vibraphone';
@@ -660,11 +671,6 @@ export class MidiPlayer {
     // G. Electric Guitar:
     if (/\b(guitar|guitarra|gtr|strat|les\s*paul|telecaster|overdrive|distortion|riff)\b/i.test(trackName)) {
       return 'guitar';
-    }
-
-    // H. Saxophone:
-    if (/\b(sax|saxo|saxophone|saxof[oó]n|alto\s*sax|tenor\s*sax|soprano\s*sax|baritone\s*sax)\b/i.test(trackName)) {
-      return 'sax';
     }
 
     // French Horn / Corno:
@@ -772,8 +778,7 @@ export class MidiPlayer {
     }
     if (instFamily.includes('reed')) {
       if (instName.includes('clarinet')) return 'clarinet';
-      if (instName.includes('sax')) return 'sax';
-      return 'sax';
+      return 'tenorSax';
     }
     if (instFamily.includes('string')) {
       if (instName.includes('harp')) return 'harp';
@@ -956,6 +961,7 @@ export class MidiPlayer {
   }
 
   async setTrackInstrument(trackIndex, newInstrument) {
+    if (newInstrument === 'sax') newInstrument = 'tenorSax';
     if (!VALID_3D_INSTRUMENTS.has(newInstrument)) return;
     const trackInfo = this.trackInfos.find(t => t.index === trackIndex);
     if (trackInfo) {

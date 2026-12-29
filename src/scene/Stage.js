@@ -1,3 +1,4 @@
+import { SAXES } from '../audio/SaxParts.js';
 import { CATALOG_IDS, SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import * as THREE from 'three';
 import { StageMonitor3D } from './StageMonitor3D.js';
@@ -395,7 +396,7 @@ export class Stage {
       bass_spot: ['bass', 'doubleBass'],
       drum_spot: [...soloSpots.drum, 'drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
       guitar_spot: [...soloSpots.guitar, 'guitar', 'acousticGuitar', 'banjo'],
-      trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
+      trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', ...SAXES, 'frenchHorn'],
       violin_spot: ['strings', 'violin', 'viola'],
       cello_spot: 'cello',
       flute_spot: [...soloSpots.flute, 'piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],
@@ -480,7 +481,7 @@ export class Stage {
       bass_spot: ['bass', 'doubleBass'],
       drum_spot: [...soloSpots.drum, 'drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
       guitar_spot: [...soloSpots.guitar, 'guitar', 'acousticGuitar', 'banjo'],
-      trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
+      trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', ...SAXES, 'frenchHorn'],
       violin_spot: ['strings', 'violin', 'viola'],
       cello_spot: ['cello'],
       flute_spot: [...soloSpots.flute, 'piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],

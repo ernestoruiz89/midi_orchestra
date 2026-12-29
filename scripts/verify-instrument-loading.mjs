@@ -102,6 +102,15 @@ async function open(bytes, instruments, names, overrides) {
 
 try {
   browser = await puppeteer.launch({ headless: true, args: ['--mute-audio'] });
+  const saxes = ['Soprano', 'Alto', 'Tenor', 'Baritone'];
+  for (const [i, name] of saxes.entries()) {
+    const id = name.toLowerCase() + 'Sax';
+    const pair = await open(score([64 + i], [64 + i]), [id, id + '_2'], [name + 'Sax3D']);
+    await pair.page.close();
+  }
+  const quartet = await open(score([64], [65], [66], [67]),
+    saxes.map(name => name.toLowerCase() + 'Sax'), saxes.map(name => name + 'Sax3D'));
+  await quartet.page.close();
   const { page, scene, check, intercept } = await open(score([0], [0], [57, []]), ['piano'], ['Piano3D']);
   const remap = instrument => page.evaluate(id => window.app.midiPlayer.setTrackInstrument(0, id), instrument);
   const load = (bytes, fileName) => page.evaluate((data, name) =>
@@ -132,16 +141,16 @@ try {
   check(loaded);
 
   // A later selection of an already loaded model wins over an in-flight edit.
-  const sax = models.get('Saxophone3D');
+  const sax = models.get('TenorSax3D');
   intercept.set(sax, () => {});
   const waiting = page.waitForRequest(r => r.url() === origin + sax);
-  await page.evaluate(() => { window.edit = window.app.midiPlayer.setTrackInstrument(0, 'sax'); });
+  await page.evaluate(() => { window.edit = window.app.midiPlayer.setTrackInstrument(0, 'tenorSax'); });
   const pending = await waiting;
   assert.equal(await remap('flute'), true);
   await pending.continue();
   assert.equal(await page.evaluate(() => window.edit), false);
   await scene(['flute']);
-  loaded.push('Saxophone3D');
+  loaded.push('TenorSax3D');
   check(loaded);
 
   intercept.set(models.get('Xylophone3D'), r => r.abort());

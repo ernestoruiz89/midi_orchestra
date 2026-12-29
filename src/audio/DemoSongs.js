@@ -1648,7 +1648,7 @@ export class DemoSongs {
     const tracks = [
       { name: 'Trombón de Varas Solista', instrument: 'trombone', channel: 0, programNumber: 57, notes: trombone },
       { name: 'Trompeta Big Band', instrument: 'trumpet', channel: 1, programNumber: 56, notes: trumpet },
-      { name: 'Saxofón Tenor', instrument: 'sax', channel: 2, programNumber: 66, notes: sax },
+      { name: 'Saxofón Tenor', instrument: 'tenorSax', channel: 2, programNumber: 66, notes: sax },
       { name: 'Piano Jazz Comping', instrument: 'piano', channel: 3, programNumber: 0, notes: piano },
       { name: 'Contrabajo Walking Bass', instrument: 'doubleBass', channel: 4, programNumber: 32, notes: doubleBass },
       { name: 'Batería Jazz Swing', instrument: 'drums', channel: 9, notes: drums }

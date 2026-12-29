@@ -169,7 +169,7 @@ try {
       notes: [{ midi: 64, time: 0, duration: 1, velocity: 0.7 }]
     })) });
     return p.trackInfos.map(t => t.instrument);
-  }), ['choir', 'choir', 'choir', 'choir', 'sax', 'flute']);
+  }), ['choir', 'choir', 'choir', 'choir', 'sopranoSax', 'flute']);
   assert.deepEqual(errors, []);
   console.log('Verified eight singing previews during delayed and failed loads, detailed face replacement, SATB, karaoke, playback and reassignment.');
 } finally {

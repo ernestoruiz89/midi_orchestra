@@ -41,8 +41,8 @@ try {
   const reassigned = await page.evaluate(async () => {
     const { midiPlayer: midi, sceneManager: scene } = window.app;
     const track = midi.trackInfos.find(track => track.instrument === 'harmonica');
-    await midi.setTrackInstrument(track.index, 'sax');
-    return { sax: !!scene.allInstruments.sax, harmonica: !!scene.allInstruments.harmonica, camera: !!scene.cameraController.presets.sax };
+    await midi.setTrackInstrument(track.index, 'tenorSax');
+    return { sax: !!scene.allInstruments.tenorSax, harmonica: !!scene.allInstruments.harmonica, camera: !!scene.cameraController.presets.tenorSax };
   });
   assert.deepEqual(reassigned, { sax: true, harmonica: false, camera: true });
 
@@ -123,7 +123,7 @@ try {
     scene.layoutInstruments([], {}, false);
     return Object.keys(instrumentFactories).length;
   });
-  assert.equal(factoryCount, 79);
+  assert.equal(factoryCount, 85);
   assert.deepEqual(errors, []);
   console.log(`PASS: assignment, visibility, LOD restoration, shared piano and ${factoryCount} isolated factories.`);
 } finally {

@@ -1,6 +1,14 @@
 // All positions relative to the instrument's stage anchor. The frame includes
 // the playing envelope (mallets, plectra and breath), not just the static mesh.
 export const SOLO_VIEWS = {
+  sopranoSax: { frame:[0.78,1.36], floor:[0.78,0.74], eye:[-0.10,0.25,1.65], aim:[0,0.022,0],
+    detail:[0.16,0.16,0.70], focus:[0,0.012,0.012] },
+  altoSax: { frame:[1.04,1.48], floor:[1.12,0.94], eye:[-0.10,0.42,1.86], aim:[0,0.038,0.015],
+    detail:[-0.31,0.36,0.81], focus:[-0.083,-0.016,0.06] },
+  tenorSax: { frame:[1.20,1.77], floor:[1.31,1.04], eye:[-0.12,0.45,2.22], aim:[0.028,0.066,0.015],
+    detail:[-0.36,0.38,0.96], focus:[-0.091,0.022,0.07] },
+  baritoneSax: { frame:[1.45,2.16], floor:[1.52,1.18], eye:[-0.16,0.57,2.64], aim:[0,0.089,0.024],
+    detail:[-0.43,0.51,1.26], focus:[-0.104,0.067,0.08] },
   marimba: { frame:[3.46,1.95], floor:[2.96,1.37], eye:[0.61,2.66,2.68], aim:[0,0.76,0],
     detail:[0.37,1.67,0.82], focus:[-0.12,0.93,0.038] },
   glockenspiel: { frame:[1.78,1.42], floor:[1.57,0.96], eye:[0.28,2.18,1.68], aim:[0,0.678,0],

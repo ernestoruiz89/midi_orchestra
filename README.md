@@ -75,7 +75,7 @@ Run `node scripts/verify-soloists.mjs --models` for offline checks of the wind a
 
 ## Saxophone
 
-The four General MIDI saxophone programs (64–67, counting from zero) keep their own sounds and share a floating alto model. The first saxophone has a gold finish and the second has a nickel finish. Each MIDI channel has independent keys, breath, bell waves, camera and mixer controls. Tracks on the same channel share a player.
+General MIDI programs 64–67 (zero-based) load four independent floating models. The soprano has a straight bell, the alto a short curved neck, the tenor an S-shaped neck and the baritone a folded upper tube and a low A key. Each uses its own transposition for the animated fingering while the MIDI pitch stays unchanged. Breath follows the reed and waves project out of the bell. Tracks sharing a saxophone type and channel share a player. Additional channels get independent cameras and mixer controls, with a nickel finish on the second player of each type.
 
 With Vite running, use `node scripts/verify-saxophone.mjs` to check the fingerings, sustained and overlapping notes, channel routing, and desktop and portrait framing.
 

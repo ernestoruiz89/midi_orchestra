@@ -1,3 +1,4 @@
+import { SAXES, legacySaxIds } from '../audio/SaxParts.js';
 import { CATALOG_IDS, SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import { soloFamily } from '../audio/SoloParts.js';
 import { DemoSongs } from '../audio/DemoSongs.js';
@@ -53,7 +54,7 @@ export class UIManager {
   _createSoloControls() {
     const camera = document.querySelector('[data-preset="panFlute"]');
     const mixer = document.querySelector('.mixer-strip[data-inst="panFlute"]');
-    for (const id of CATALOG_IDS) {
+    for (const id of [...CATALOG_IDS, ...SAXES]) {
       const button = camera.cloneNode(false);
       button.dataset.preset = id;
       button.dataset.i18n = 'camera.' + id;
@@ -65,7 +66,7 @@ export class UIManager {
       const label = strip.querySelector('.strip-name');
       label.dataset.i18n = 'instruments.' + id;
       label.textContent = i18n.t(label.dataset.i18n);
-      strip.querySelector('.strip-icon').textContent = {
+      strip.querySelector('.strip-icon').textContent = SAXES.includes(id) ? '🎷' : {
         piano: '\u{1f3b9}', drum: '\u{1f941}', flute: '\u{1fa88}', guitar: '\u{1fa95}'
       }[SOLO_CATALOG[id].spot];
       mixer.before(strip);
@@ -119,7 +120,6 @@ export class UIManager {
         acousticGuitar: document.getElementById('vu-acousticGuitar'),
         bass: document.getElementById('vu-bass'),
         trumpet: document.getElementById('vu-trumpet'),
-        sax: document.getElementById('vu-sax'),
         violin: document.getElementById('vu-violin'),
         flute: document.getElementById('vu-flute'),
         xylophone: document.getElementById('vu-xylophone'),
@@ -500,7 +500,7 @@ export class UIManager {
         const allInsts = [
           ...CATALOG_IDS,
           'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
-          'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'viola', 'cello', 'flute',
+          'trumpet', 'trombone', 'tuba', 'frenchHorn', ...SAXES, 'clarinet', 'violin', 'viola', 'cello', 'flute',
           'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
           'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
           'harp', 'harmonica', 'accordion', 'recorder', 'clap'
@@ -832,6 +832,11 @@ export class UIManager {
   }
 
   _applySharedCameraPreset(requestedPreset = 'overview') {
+    const legacy = requestedPreset?.match(/^sax(?:_\d+)?(?=_closeup$|$)/);
+    if (legacy) {
+      const entry = [...legacySaxIds(this.midiPlayer.trackInfos)].find(([, id]) => id === legacy[0]);
+      if (entry) requestedPreset = requestedPreset.replace(legacy[0], entry[0]);
+    }
     const cameraController = this.sceneManager.cameraController;
     const preset = cameraController.presets?.[requestedPreset] ? requestedPreset : 'overview';
 
@@ -1043,7 +1048,7 @@ export class UIManager {
       { id: 'trombone', label: isEs ? '🎺 Trombón de Varas' : '🎺 Tenor Trombone' },
       { id: 'tuba', label: isEs ? '🎺 Tuba Sinfónica' : '🎺 Concert Tuba' },
       { id: 'frenchHorn', label: isEs ? '📯 Corno Francés' : '📯 French Horn' },
-      { id: 'sax', label: isEs ? '🎷 Saxofón Tenor/Alto' : '🎷 Tenor/Alto Saxophone' },
+      ...SAXES.map(id => ({ id, label: i18n.t('camera.' + id) })),
       { id: 'clarinet', label: isEs ? '🪵 Clarinete' : '🪵 Clarinet' },
       { id: 'violin', label: isEs ? '🎻 Violín de Concierto' : '🎻 Concert Violin' },
       { id: 'viola', label: i18n.t('camera.viola') },

@@ -76,6 +76,8 @@ function parseAutoplay(rawValue) {
 
 function resolveCameraPreset(rawPreset, cameraController) {
   const preset = String(rawPreset || '').trim();
+  // Numbered solo cameras and old saxophone IDs resolve after the MIDI loads.
+  if (/^(?:sax|(?:soprano|alto|tenor|baritone)Sax)(?:_\d+)?(?:_closeup)?$/.test(preset)) return preset;
   return preset && cameraController?.presets?.[preset] ? preset : 'overview';
 }
 

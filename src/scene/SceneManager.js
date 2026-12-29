@@ -1,3 +1,4 @@
+import { SAXES } from '../audio/SaxParts.js';
 import { SOLO_VIEWS } from './SoloViews.js';
 import { SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import { woodwindFamily } from '../audio/WoodwindParts.js';
@@ -236,7 +237,6 @@ export class SceneManager {
       trombone: { width: 2.2, depth: 1.5, priority: 56 },
       tuba: { width: 1.8, depth: 1.5, priority: 53 },
       frenchHorn: { width: 1.6, depth: 1.2, priority: 55 },
-      sax: { width: 1.55, depth: 1.1, priority: 58 },
       clarinet: { width: 1.4, depth: 1.1, priority: 57 },
       cabasa: { width: 1.2, depth: 1.0, priority: 50 },
       tambourine: { width: 1.1, depth: 1.0, priority: 50 },
@@ -732,7 +732,7 @@ export class SceneManager {
     const banjos = melodicUnits.filter(unit => unit.family === 'banjo');
     const basses = melodicUnits.filter(unit => unit.family === 'bass');
     const guitars = [...electricGuitars, ...acousticGuitars, ...banjos];
-    const winds = melodicUnits.filter(unit => woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute' || ['trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn', 'harmonica', 'recorder'].includes(unit.family));
+    const winds = melodicUnits.filter(unit => woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute' || ['trumpet', 'trombone', 'tuba', ...SAXES, 'frenchHorn', 'harmonica', 'recorder'].includes(unit.family));
     const auxiliaries = melodicUnits.filter(unit =>
       !keyboards.includes(unit) && !strings.includes(unit) &&
       !guitars.includes(unit) && !basses.includes(unit) && !winds.includes(unit)
@@ -816,7 +816,7 @@ export class SceneManager {
       rowGap: 0.35
     });
 
-    const spreadWinds = winds.filter(unit => woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute').length > 1;
+    const spreadWinds = winds.filter(unit => SAXES.includes(unit.family) || woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute').length > 1;
     const placeWinds = (align, edgeX, frontEdge) => spreadWinds
       ? this._placeInstrumentSection(orderedWinds, placements, { align, edgeX, frontEdge, itemGap: 0.3 })
       : this._placeInstrumentCascade(orderedWinds, placements, {
@@ -1378,7 +1378,6 @@ export class SceneManager {
       trombone: 'trumpet',
       tuba: 'trumpet',
       frenchHorn: 'trumpet',
-      sax: 'trumpet',
       clarinet: 'flute',
       violin: 'violin',
       viola: 'violin',
@@ -1406,7 +1405,7 @@ export class SceneManager {
       recorder: 'flute',
       clap: 'drum'
     };
-    const spotName = SOLO_CATALOG[baseInst]?.spot || spotMap[baseInst] || 'piano';
+    const spotName = SAXES.includes(baseInst) ? 'trumpet' : SOLO_CATALOG[baseInst]?.spot || spotMap[baseInst] || 'piano';
     this.stage.pulseInstrumentSpotlight(spotName, velocity, duration);
   }
 
