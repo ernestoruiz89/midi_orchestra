@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeStaticMeshes } from './StaticMeshes.js';
-import { buildFlute, addFluteCup } from './FluteModel.js';
+import { buildRecorder } from './RecorderModel.js';
+import { buildOboe } from './OboeModel.js';
+import { buildFlute, addFluteCup, lipPlate } from './FluteModel.js';
 import { buildClarinet } from './ClarinetModel.js';
 import { polished } from './PolishedMetal.js';
 
@@ -35,10 +37,8 @@ function timber(color) {
 
 function finishes() {
   const satin = color => new THREE.MeshStandardMaterial({ color, roughness: 0.56 });
-  const cups = polished(0xe4e9f2);
-  cups.vertexColors = true;
   return {
-    nickel: polished(0xd4dfe9), gold: polished(0xffbc55), cups,
+    nickel: polished(0xd4dfe9), gold: polished(0xffbc55),
     ebony: timber(0x241811), maple: timber(0x6c2c19),
     bore: satin(0x080505), cane: satin(0xedbd79), cord: satin(0x962831), ivory: satin(0xf8dfb9)
   };
@@ -51,14 +51,15 @@ export function buildWoodwind(kind, metalColor) {
   const keys = [];
   const metal = m.nickel;
   if (metalColor !== undefined) metal.color.setHex(metalColor);
-  const buildSolo = { clarinet: buildClarinet, flute: buildFlute }[kind];
-  const toneHole = buildSolo ? new THREE.MeshBasicMaterial({ color: 0x0a0809 }) : m.bore;
+  const buildSolo = { recorder: buildRecorder, clarinet: buildClarinet, flute: buildFlute, oboe: buildOboe, englishHorn: buildOboe }[kind];
+  const toneHole = new THREE.MeshBasicMaterial({ color: 0x0a0809 });
   // Model geometry uses cm. The shared air effects use metres.
-  const anchor = (name, y, z) => {
+  const anchor = (name, y, z, x = 0, angle = 0) => {
     const node = new THREE.Object3D();
     node.name = name;
-    node.position.set(0, y, z);
-    node.scale.setScalar(100);
+    node.position.set(x, y, z);
+    node.rotation.z = -angle;
+    node.scale.setScalar(kind === 'bassoon' && name === 'mouthpiece-opening' ? 142 : 100);
     body.add(node);
   };
 
@@ -97,13 +98,21 @@ export function buildWoodwind(kind, metalColor) {
   const doubleReed = (x, y, z, angle, size) => {
     const base = V(x, y, z);
     const at = t => base.clone().addScaledVector(V(Math.sin(angle), Math.cos(angle), 0), t * size);
-    rod(at(0), at(1.7), 0.28 * size, m.cord);
-    for (const t of [0.15, 0.51, 1.39]) rod(at(t), at(t + 0.12), 0.30 * size, m.gold);
+    rod(at(0), at(1.72), 0.28 * size, m.cord);
+    for (const t of [0.09, 0.22, 0.42, 1.16, 1.42, 1.59]) rod(at(t), at(t + 0.078), 0.304 * size, m.gold);
+    const tip = at(4.3);
+    anchor('mouthpiece-opening', tip.y, tip.z, tip.x, angle);
     for (const sign of [-1, 1]) {
       const c = at(2.94);
-      const blade = new THREE.CylinderGeometry(0.43, 0.24, 2.72, 12).scale(size, size, size * 0.32);
-      const reed = mesh(blade, m.cane, c.x, c.y, z + 0.09 * sign);
-      reed.rotation.set(-sign * 0.018, 0, -angle, 'ZXY');
+      const geo = new THREE.CylinderGeometry(0.47, 0.25, 2.72, 20, 8);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const t = pos.getY(i) / 2.72 + 0.5;
+        pos.setZ(i, pos.getZ(i) * (0.43 - 0.372 * t) + sign * (0.11 - 0.069 * t));
+      }
+      geo.computeVertexNormals();
+      const reed = mesh(geo.scale(size, size, size), m.cane, c.x, c.y, z);
+      reed.rotation.z = -angle;
     }
   };
 
@@ -138,7 +147,7 @@ export function buildWoodwind(kind, metalColor) {
       pivot.name = 'key-' + keys.length;
       pivot.position.copy(point(span, y, axisZ));
       // A separate finish lets each moving assembly reflect its own travel.
-      const finish = buildSolo ? polished(0xe4e9f2) : m.cups;
+      const finish = polished(0xe4e9f2);
       finish.vertexColors = true;
       const add = (geometry, a, b, c, color = 0xffffff) => {
         const tint = new THREE.Color(color);
@@ -155,7 +164,7 @@ export function buildWoodwind(kind, metalColor) {
         -(span - side * size * 0.65) / 2, 0, 0);
       add(new THREE.SphereGeometry(0.158, 10, 6), 0, 0, 0.075, 0xf4cf96);
       add(new THREE.TorusGeometry(size * 0.83, 0.105, 8, 24), -span, 0, 0);
-      if (kind === 'flute') {
+      if (kind === 'flute' || kind === 'piccolo') {
         addFluteCup(add, span, size, ring);
       } else if (ring) {
         add(new THREE.TorusGeometry(size * 0.71, 0.115, 8, 24), -span, 0, -0.14);
@@ -196,41 +205,79 @@ export function buildWoodwind(kind, metalColor) {
   }
 
   if (buildSolo) {
-    buildSolo({ anchor, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers });
+    buildSolo({ kind, body, keys, toneHole, doubleReed, anchor, m, mesh, turned, cylinder, ball, rod, pipe, bead, band, bank, levers });
   } else if (kind === 'piccolo') {
-    const finish = m.ebony;
-    const r = 1.33;
-    turned(0, [[0, r], [18, r], [48, r], [49, r - 0.05], [65, 1.03], [67, 1.07]], finish);
-    cylinder(0, 0.04, 0, r - 0.04, 0.12, m.bore);
-    for (const h of [0.24, 12.2, 46, 48.7]) band(0, h, r + 0.075, h === 46 ? 1.7 : 0.35);
-    band(0, 66.7, 1.19, 0.96, m.gold);
-    ball(0, 67.34, 0, 1.05, 0.31, 1.05, metal);
-    // Curved lip plate and an oval embouchure, separate from the pad bank.
-    ball(0, 60.04, 1.06, 1.44, 2.23, 0.46, metal);
-    ball(0, 60.04, 1.47, 0.70, 0.57, 0.095, m.bore);
-    mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 24).scale(1.16, 0.96, 1), metal, 0, 60.04, 1.52);
-    bank(0, r, [39.7, 35.5, 31.2, 25, 20.8, 16.6], { size: 0.96 });
-    bank(0, r, [42.5, 37.6, 33.3, 28.1, 22.9, 18.7], { first: 6, side: -1, size: 0.84, angle: -0.33 });
-    bank(0, r, [10.4, 7.1, 3.75], { first: 12, size: 0.94 });
-    levers(0, 8.2, r, -1, [12, 13, 11]);
-    levers(0, 26.1, r, 1, [8, 9]);
+    // Short grenadilla body, closed cups and a D foot. Dimensions here
+    // use twice the native size for the shared transverse keywork.
+    const r = 1.34;
+    m.ebony.color.setHex(0x171011);
+    turned(0, [[0, r], [0.6, 1.36], [42, r], [45, 1.46], [47.4, 1.46],
+      [49.7, 1.29], [57.8, 1.23], [65.5, 1.18], [66.3, 1.21]], m.ebony);
+    turned(0, [[4, 1], [0, 1.1]], m.bore);
+    turned(0, [[0.34, 1.08], [0, 1.09], [-0.07, 1.33], [0.08, 1.41], [0.52, 1.42]], metal);
+    cylinder(0, 3.3, 0, 1.09, 0.09, m.bore);
+    for (const [y, radius, width] of [[0.73, 1.42, 0.66], [44.81, 1.53, 0.73],
+      [47.65, 1.53, 0.67], [49.33, 1.41, 0.51], [65.89, 1.28, 0.66]]) {
+      band(0, y, radius, width);
+      bead(0, y, radius + 0.018, 0.064, m.gold);
+    }
+    turned(0, [[66.2, 1.17], [66.63, 1.4], [67.03, 1.38], [67.4, 1.06], [67.45, 0.82], [67.27, 0.57]], metal);
+    ball(0, 67.34, 0, 0.69, 0.31, 0.69, m.gold);
+    bead(0, 66.8, 1.4, 0.08, m.gold);
+    mesh(new THREE.CylinderGeometry(0.86, 0.95, 0.65, 28).rotateX(Math.PI / 2).scale(1, 1.3, 1), metal, 0, 59.8, 1.1);
+    mesh(lipPlate().scale(1.14, 1.14, 1), m.gold, 0, 59.8, 0.21);
+    ball(0, 59.8, 1.486, 0.64, 0.81, 0.058, m.bore);
+    anchor('mouthpiece-opening', 59.8, 1.71);
+    anchor('bell-opening', 0, 0);
+
+    bank(0, r, [36.8, 30.4, 27.0, 19.0, 15.7, 12.4], { size: 1.16 });
+    bank(0, r, [23.97], { first: 2, size: 1.12 });
+    bank(0, r, [22.25], { first: 6, size: 0.97, angle: -1.08, side: -1 });
+    bank(0, r, [5.12], { first: 7, size: 1.24, side: -1 });
+    bank(0, r, [42.35, 39.54], { first: 8, size: 0.86, angle: -0.65, side: -1 });
+    bank(0, r, [34.88, 32.12, 21.58], { first: 14, angle: -0.78, side: -1, size: 0.99 });
+    levers(0, 31.1, r, -1, [14, 15]);
+    levers(0, 20.9, r, -1, [6]);
+    levers(0, 14.4, r, -1, [9, 8]);
+    levers(0, 7.12, r, 1, [7]);
+    for (const x of [-1.51, 1.51]) {
+      rod(V(x, 4.22, 0.99), V(x, 43.1, 0.99), 0.116);
+      for (const y of [4.65, 9.83, 14.15, 17.33, 23.03, 28.7, 35.6, 41.1]) {
+        rod(V(0.66 * x, y, 0.62), V(x, y, 0.99), 0.12);
+        ball(x, y, 1, 0.201, 0.215, 0.201);
+        ball(x, y, 1.173, 0.087, 0.087, 0.073, m.gold);
+      }
+    }
   } else if (kind === 'bassoon') {
     // Long joint and wing joint terminate in the same rounded boot.
     const a = -2.66, b = 2.48;
-    turned(a, [[8, 2.47], [35, 2.50], [84, 2.69], [100, 2.94], [112, 3.54], [119, 4.04],
-      [121, 4.28], [122, 4.22], [122.3, 3.6], [120, 3.45], [111, 2.82]], m.maple);
+    m.maple.color.setHex(0x672214);
+    turned(a, [[8, 2.47], [35, 2.50], [84, 2.69], [91.3, 2.79], [92.4, 2.86], [101, 2.96],
+      [108, 3.23], [114, 3.62], [119, 4.13], [121.6, 4.46]], m.maple);
+    turned(a, [[111.7, 2.49], [117, 2.86], [121.7, 3.62]], m.bore);
+    turned(a, [[121, 3.42], [122, 3.64], [122.11, 4.37], [121.8, 4.54], [120.45, 4.37]], m.ivory);
+    anchor('bell-opening', 122, 0, a);
     cylinder(a, 112, 0, 2.85, 0.32, m.bore);
-    band(a, 121.44, 4.33, 1.32, m.ivory);
-    bead(a, 120.45, 4.27, 0.09, m.gold);
+    bead(a, 120.45, 4.31, 0.12, m.gold);
+    bead(a, 119.94, 4.26, 0.055, m.gold);
     turned(b, [[8, 2.5], [37, 2.43], [58, 2.04], [73, 1.42], [84, 1.24]], m.maple);
     ball(0, 7.3, 0, 5.15, 7.04, 2.63, m.maple);
     ball(0, 3.2, 0, 4.93, 3.18, 2.59);
+    for (const y of [3.55, 4.44]) {
+      const trim = new THREE.TorusGeometry(1, 0.037, 8, 40).rotateX(Math.PI / 2).scale(4.99, 3.52, 2.58);
+      mesh(trim, m.gold, 0, y, 0);
+    }
+    for (const x of [-3.7, 0, 3.7]) ball(x, 3.98, x ? 1.76 : 2.57, 0.17, 0.17, 0.13, m.gold);
     for (const x of [a, b]) {
       band(x, 9, 2.58, 0.98);
       band(x, 36, 2.61, 1.13);
       cylinder(x, 6.35, 0, 2.46, 5.42, m.maple);
     }
     band(a, 91.7, 2.98, 1.2);
+    for (const x of [a, b]) for (const y of [9, 36]) bead(x, y, y === 9 ? 2.59 : 2.62, 0.079, m.gold);
+    bead(a, 91.7, 2.99, 0.085, m.gold);
+    rod(V(17.7, 93.54, 3.88), V(19.25, 93.66, 4.07), 0.52, m.gold);
+    bead(b, 82.0, 1.46, 0.088, m.gold);
     band(b, 83.41, 1.44, 2.53);
     pipe([[b, 83.9, 0], [2.56, 90, 0.32], [5.22, 93.85, 1.08], [9.6, 94.9, 1.92],
       [15.8, 93.52, 3.4], [19.2, 93.66, 4.07]], 0.47);
@@ -240,73 +287,31 @@ export function buildWoodwind(kind, metalColor) {
       bore: y => y < 58 ? 2.16 : 2.04 - 0.041 * (y - 58) });
     bank(b, 2.47, [31, 24, 17], { size: 1.22, rings: [0, 1], first: 3 });
     bank(a, 2.54, [74, 62, 49, 34, 22, 13], { size: 1.4, first: 6, side: -1 });
-    bank(b, 1.58, [76, 72], { size: 0.85, first: 12, bore: () => 1.32 });
+    bank(b, 1.58, [77], { size: 0.85, first: 12, bore: () => 1.32 });
+    bank(b, 2.48, [13.51, 10.93], { size: 1.15, first: 13, angle: 0.48 });
+    bank(a, 2.84, [46.8, 68.0, 81, 87.44], { size: 1.33, first: 15, angle: 0.73,
+      bore: y => 2.5 + 0.004 * (y - 35) });
+    levers(a, 28.7, 2.38, 1, [15, 16, 17, 18]);
+    levers(b, 12.19, 2.48, 1, [14]);
     levers(a, 49, 2.44, -1, [6, 7, 8, 9]);
     levers(b, 25, 2.34, 1, [11, 12, 13]);
     // Bass key rods on the long joint, including connection to the low B-flat cup.
     rod(V(a - 2.2, 12, 1.83), V(a - 2.2, 78, 1.83), 0.14);
-    for (const [i, top] of [88, 81, 56].entries()) {
+    for (const [i, top] of [87.44, 81, 68].entries()) {
       const x = a + 0.99 + 0.39 * i, z = 2.62 - 0.14 * i;
       rod(V(x, 15, z), V(x, top, z), 0.127);
       for (const h of [15, 38, top]) {
         rod(V(x, h, z), V(a + 0.57, h, 1.8), 0.18);
         ball(x, h, z, 0.23, 0.24, 0.23);
       }
-      rod(V(x, top, z), V(a, top, 2.88), 0.15);
-      ball(a, top, 2.76, 1.15, 1.15, 0.24);
-      mesh(new THREE.TorusGeometry(1.085, 0.12, 8, 24), metal, a, top, 2.83);
+      rod(V(x, top, z), V(a + 3.6, top, 0.59), 0.15);
+      ball(x, top, z + 0.18, 0.116, 0.116, 0.092, m.gold);
     }
     for (const x of [a, b]) {
       rod(V(x + 0.88, 10, 2.46), V(x + 0.88, 34, 2.46), 0.13);
       for (const y of [10, 34]) rod(V(x + 0.88, y, 2.46), V(x + 0.88, y, 1.81), 0.19);
     }
     for (const y of [12, 42, 78]) rod(V(a - 2.2, y, 1.83), V(a - 1.2, y, 1.33), 0.18);
-  } else {
-    const cor = kind === 'englishHorn';
-    const finish = m.ebony;
-    const r = cor ? 1.73 : 1.46;
-    const bell = cor
-        ? [[0, 2.17], [0.51, 3.07], [1.7, 3.89], [3.48, 4.13], [4.87, 3.92], [7, 3.03], [9, 2.18], [12, r]]
-        : [[0, 3.42], [0.48, 3.5], [1.1, 3.28], [3, 2.64], [6.8, 1.88], [9.2, r]];
-    const length = cor ? 71 : 55;
-    turned(0, [...bell, [length - 1, r], [length, r * 0.91]], finish);
-    bead(0, 0.29, bell[0][1], 0.122, cor ? m.gold : metal);
-    turned(0, [[4, 0.8], [1, bell[0][1] - 0.89], [0, bell[0][1] - 0.33], [0, bell[0][1]]], m.bore);
-    cylinder(0, 3.72, 0, 1.75, 0.13, m.bore);
-    const joint = cor ? 39 : 31;
-    for (const y of [12, joint, length - 0.5]) band(0, y, r + 0.146, y === joint ? 0.57 : 0.88);
-    bead(0, 13, r, 0.057, m.gold);
-    turned(0, [[length, 1.21], [length + 0.65, 1.25], [length + 1.1, 0.84], [length + 1.4, 0.58]], finish);
-    if (cor) {
-      pipe([[0, 72.2, 0], [0.22, 76, 0], [1.68, 79.49, 0.61], [4.15, 81.67, 1.38]], 0.39);
-      doubleReed(4.13, 81.66, 1.38, 0.92, 1.13);
-    } else {
-      cylinder(0, 57.48, 0, 0.47, 2.53, m.ivory);
-      band(0, 58.55, 0.49, 0.49, m.gold);
-      doubleReed(0, 58.62, 0, 0, 1);
-    }
-    const left = cor ? [62, 56.3, 50.6] : [48, 43.88, 39.44];
-    const right = cor ? [34.8, 29.1, 23.1] : [27.9, 23.6, 19.2];
-    bank(0, r, left, { side: -1, size: 0.86, rings: [0] });
-    bank(0, r, right, { first: 3, size: 0.9, rings: [1] });
-    bank(0, r, [left[0] + 2.6, left[1] + 2.1, left[2] + 2.1, left[2] - 2.5, joint + 2.22],
-      { first: 6, size: 0.63, angle: 0.78 });
-    bank(0, r, [right[0] - 2.2, right[1] - 2.2, right[2] - 2.1, 14.5],
-      { first: 11, side: -1, size: 0.72, angle: -0.72 });
-    // Bridge keys couple the upper and lower joints. Springs run parallel
-    // to the long rods and stay with the stationary side of the hinge.
-    for (const side of [-1, 1]) {
-      const x = side * (r + 0.14), z = r * 0.52;
-      rod(V(x, 14, z), V(x, length - 2, z), 0.095);
-      for (const h of [14, joint - 1, joint + 1, length - 2]) {
-        rod(V(side * r * 0.83, h, z * 0.65), V(x, h, z), 0.12);
-        ball(x, h, z, 0.172, 0.18, 0.172, m.gold);
-      }
-      rod(V(x, joint - 0.81, z), V(x, joint + 0.81, z), 0.171);
-    }
-    levers(0, 14.9, r, -1, [11, 12, 13]);
-    levers(0, 14.4, r, 1, [14, 10]);
-    levers(0, joint + 0.6, r, 1, [7, 8, 9]);
   }
   mergeStaticMeshes(body, [...body.children]);
   return { body, keys };

@@ -89,7 +89,7 @@ const player = new MidiPlayer({});
 for (const [name, number, channel, expected] of [
   ['Vibes', 0, 0, 'vibraphone'], ['Vibráfono', 0, 0, 'vibraphone'],
   ['Piano', 11, 1, 'vibraphone'], ['Vibraphone', 13, 0, 'xylophone'],
-  ['Marimba', 12, 3, 'xylophone'], ['Vibes', 11, 9, 'drums']
+  ['Marimba', 12, 3, 'marimba'], ['Vibes', 11, 9, 'drums']
 ]) {
   player._processTracks({ tracks: [{ name, instrument: { number }, channel, notes: [hit(channel === 9 ? 36 : 60, 0)] }] });
   assert.deepEqual(player.getActiveInstruments(), [expected]);

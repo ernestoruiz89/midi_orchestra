@@ -1,4 +1,5 @@
 import * as Tone from 'tone';
+import { CATALOG_IDS, CATALOG_PROGRAMS, SOLO_CATALOG } from './SoloCatalog.js';
 import { WOODWINDS } from './WoodwindParts.js';
 import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from './SoloParts.js';
 import Soundfont from 'soundfont-player';
@@ -19,15 +20,15 @@ export const GM_PROGRAM_MAP = {
   3: { sf: 'honkytonk_piano', bus: 'piano' },
   4: { sf: 'electric_piano_1', bus: 'piano' },
   5: { sf: 'electric_piano_2', bus: 'piano' },
-  6: { sf: 'harpsichord', bus: 'piano' },
+  6: { sf: 'harpsichord', bus: 'harpsichord' },
   7: { sf: 'clavinet', bus: 'piano' },
 
   // Chromatic Percussion / Mallets (8-15)
-  8: { sf: 'celesta', bus: 'xylophone' },
-  9: { sf: 'glockenspiel', bus: 'xylophone' },
-  10: { sf: 'music_box', bus: 'xylophone' },
+  8: { sf: 'celesta', bus: 'celesta' },
+  9: { sf: 'glockenspiel', bus: 'glockenspiel' },
+  10: { sf: 'music_box', bus: 'musicBox' },
   11: { sf: 'vibraphone', bus: 'vibraphone' },
-  12: { sf: 'marimba', bus: 'xylophone' },
+  12: { sf: 'marimba', bus: 'marimba' },
   13: { sf: 'xylophone', bus: 'xylophone' },
   14: { sf: 'tubular_bells', bus: 'tubularBells' },
   15: { sf: 'dulcimer', bus: 'xylophone' },
@@ -108,9 +109,9 @@ export const GM_PROGRAM_MAP = {
   74: { sf: 'recorder', bus: 'recorder' },
   75: { sf: 'pan_flute', bus: 'panFlute' },
   76: { sf: 'blown_bottle', bus: 'flute' },
-  77: { sf: 'shakuhachi', bus: 'flute' },
+  77: { sf: 'shakuhachi', bus: 'shakuhachi' },
   78: { sf: 'whistle', bus: 'flute' },
-  79: { sf: 'ocarina', bus: 'flute' },
+  79: { sf: 'ocarina', bus: 'ocarina' },
 
   // Synth Lead (80-87)
   80: { sf: 'lead_1_square', bus: 'synth' },
@@ -143,19 +144,19 @@ export const GM_PROGRAM_MAP = {
   103: { sf: 'fx_8_sci_fi', bus: 'synth' },
 
   // Ethnic Instruments (104-111)
-  104: { sf: 'sitar', bus: 'guitar' },
+  104: { sf: 'sitar', bus: 'sitar' },
   105: { sf: 'banjo', bus: 'banjo' },
-  106: { sf: 'shamisen', bus: 'guitar' },
-  107: { sf: 'koto', bus: 'guitar' },
-  108: { sf: 'kalimba', bus: 'xylophone' },
-  109: { sf: 'bagpipe', bus: 'flute' },
+  106: { sf: 'shamisen', bus: 'shamisen' },
+  107: { sf: 'koto', bus: 'koto' },
+  108: { sf: 'kalimba', bus: 'kalimba' },
+  109: { sf: 'bagpipe', bus: 'bagpipe' },
   110: { sf: 'fiddle', bus: 'violin' },
   111: { sf: 'shanai', bus: 'flute' },
 
   // Percussive (112-119)
   112: { sf: 'tinkle_bell', bus: 'xylophone' },
   113: { sf: 'agogo', bus: 'xylophone' },
-  114: { sf: 'steel_drums', bus: 'xylophone' },
+  114: { sf: 'steel_drums', bus: 'steelDrums' },
   115: { sf: 'woodblock', bus: 'xylophone' },
   116: { sf: 'taiko_drum', bus: 'drums' },
   117: { sf: 'melodic_tom', bus: 'drums' },
@@ -193,6 +194,7 @@ export class SoundEngine {
 
     // Unity gain preserves the song's CC7/CC11 and velocity balance.
     this.volumes = Object.fromEntries([
+      ...CATALOG_IDS,
       'piano', 'piano_2', 'piano_3', 'piano_4', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'bass',
       'bass_2', 'doubleBass', 'doubleBass_2', 'guitar', 'guitar_2', 'guitar_3',
       'guitar_4', 'acousticGuitar', 'acousticGuitar_2', 'acousticGuitar_3', 'acousticGuitar_4', 'trumpet',
@@ -563,6 +565,7 @@ export class SoundEngine {
   }
 
   _buildInstrumentChannels(ctx, instrumentNames = [
+    ...CATALOG_IDS,
     'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass',
     'doubleBass', 'guitar', 'acousticGuitar', 'trumpet', 'sax', 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'synth',
     'frenchHorn', 'cabasa', 'congas', 'timbales', 'tambourine', 'maracas', 'whistle', 'guiro', 'triangle',
@@ -1233,6 +1236,15 @@ export class SoundEngine {
 
   _buildSoloSynth(id) {
     const family = soloFamily(id);
+    if (SOLO_CATALOG[family] && SOLO_CATALOG[family].spot !== 'flute') {
+      const pluck = SOLO_CATALOG[family].spot === 'guitar' || family === 'harpsichord';
+      this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: pluck ? 2 : 3.01, modulationIndex: pluck ? 1.6 : 2.6,
+        envelope: { attack: 0.002, decay: pluck ? 0.54 : 0.38, sustain: 0.05, release: 0.36 },
+        modulationEnvelope: { attack: 0.001, decay: 0.12, sustain: 0.02, release: 0.09 }
+      }).connect(this.channels[id]);
+      return;
+    }
     if (family === 'sax') {
       this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
         harmonicity: 2.0,
@@ -1281,7 +1293,7 @@ export class SoundEngine {
       return;
     }
     this.synths[id] = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: ['piccolo', 'panFlute', 'flute'].includes(family) ? 'sine' : 'triangle' },
+      oscillator: { type: ['piccolo', 'panFlute', 'flute', 'shakuhachi', 'ocarina'].includes(family) ? 'sine' : 'triangle' },
       envelope: { attack: 0.035, decay: 0.11, sustain: 0.76, release: 0.14 }
     }).connect(this.channels[id]);
   }
@@ -1341,7 +1353,7 @@ export class SoundEngine {
       envelope: { attack: 0.11, decay: 0.32, sustain: 0.78, release: 0.5 }
     }).connect(this.channels.strings);
 
-    for (const id of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
+    for (const id of [...CATALOG_IDS, 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', ...BOWED_SOLOS, ...BRASS_SOLOS]) this._buildSoloSynth(id);
 
     this.synths.brass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'fatsawtooth', count: 3, spread: 8 },
@@ -1503,7 +1515,7 @@ export class SoundEngine {
           timpani: 'timpani',
           recorder: 'recorder'
         };
-        const defaultName = defaultSfNames[baseInst];
+        const defaultName = defaultSfNames[baseInst] ?? GM_PROGRAM_MAP[CATALOG_PROGRAMS[baseInst]]?.sf;
         sfPlayer = this.soundfontPlayers[this._sampleKey(defaultName, instKey)];
       }
 

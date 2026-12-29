@@ -1,3 +1,4 @@
+import { CATALOG_IDS, SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import { soloFamily } from '../audio/SoloParts.js';
 import { DemoSongs } from '../audio/DemoSongs.js';
 import { GM_PROGRAM_MAP } from '../audio/SoundEngine.js';
@@ -22,6 +23,7 @@ export class UIManager {
     this._shareSongId = null;
     this._shareMidiUrl = null;
 
+    this._createSoloControls();
     this._cacheDOM();
     this._bindPlaybackControls();
     this._bindSongTitleShare();
@@ -46,6 +48,28 @@ export class UIManager {
     this.karaokeManager = new KaraokeManager(this.midiPlayer, i18n);
     this.midiPlayer.setAlwaysShowInstruments(this.showAllInstruments);
     this._updateInstrumentVisibilityButton();
+  }
+
+  _createSoloControls() {
+    const camera = document.querySelector('[data-preset="panFlute"]');
+    const mixer = document.querySelector('.mixer-strip[data-inst="panFlute"]');
+    for (const id of CATALOG_IDS) {
+      const button = camera.cloneNode(false);
+      button.dataset.preset = id;
+      button.dataset.i18n = 'camera.' + id;
+      button.textContent = i18n.t(button.dataset.i18n);
+      camera.before(button);
+      const strip = mixer.cloneNode(true);
+      strip.dataset.inst = id;
+      strip.querySelector('.vu-fill').id = 'vu-mix-' + id;
+      const label = strip.querySelector('.strip-name');
+      label.dataset.i18n = 'instruments.' + id;
+      label.textContent = i18n.t(label.dataset.i18n);
+      strip.querySelector('.strip-icon').textContent = {
+        piano: '\u{1f3b9}', drum: '\u{1f941}', flute: '\u{1fa88}', guitar: '\u{1fa95}'
+      }[SOLO_CATALOG[id].spot];
+      mixer.before(strip);
+    }
   }
 
   _cacheDOM() {
@@ -474,6 +498,7 @@ export class UIManager {
         e.stopPropagation();
         const inst = btn.dataset.inst;
         const allInsts = [
+          ...CATALOG_IDS,
           'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'drums', 'guitar', 'acousticGuitar', 'banjo', 'bass', 'doubleBass',
           'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'clarinet', 'violin', 'viola', 'cello', 'flute',
           'xylophone', 'vibraphone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales', 'timpani',
@@ -1009,7 +1034,7 @@ export class UIManager {
       { id: 'piano', label: isEs ? '🎹 Piano de Cola' : '🎹 Grand Piano' },
       { id: 'strings', label: i18n.t('camera.strings') },
       { id: 'brass', label: i18n.t('camera.brass') },
-      ...['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute'].map(id => ({ id, label: i18n.t('camera.' + id) })),
+      ...[...CATALOG_IDS, 'oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute'].map(id => ({ id, label: i18n.t('camera.' + id) })),
       { id: 'choir', label: i18n.t('camera.choir') },
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
@@ -1030,7 +1055,7 @@ export class UIManager {
       { id: 'cello', label: isEs ? '🎻 Violonchelo de Concierto' : '🎻 Concert Cello' },
       { id: 'flute', label: isEs ? '🪈 Flauta Travesera' : '🪈 Concert Flute' },
       { id: 'recorder', label: isEs ? '🪈 Flauta Dulce Barroca' : '🪈 Baroque Recorder' },
-      { id: 'xylophone', label: isEs ? '🪵 Xilófono / Marimba' : '🪵 Xylophone / Marimba' },
+      { id: 'xylophone', label: isEs ? '🪵 Xilófono' : '🪵 Xylophone' },
       { id: 'vibraphone', label: i18n.t('camera.vibraphone') },
       { id: 'tubularBells', label: isEs ? '🔔 Campanas Tubulares' : '🔔 Tubular Bells' },
       { id: 'synth', label: isEs ? '🎹 Sintetizador Workstation' : '🎹 Synthesizer Workstation' },
@@ -1310,7 +1335,7 @@ export class UIManager {
       const camera = this.sceneManager.cameraController;
       const preset = camera.currentPreset;
       const piano = preset.match(/^piano(?:_\d+)?(?=_|$)/)?.[0];
-      const solo = soloFamily(preset) ? preset.replace(/_closeup$/, '') : null;
+      const solo = soloFamily(preset) ? preset.replace(/_(?:closeup|bell|rear|neck)$/, '') : null;
       const framedInstrument = solo || preset.match(/^(hammond|pipeOrgan|choir|strings|brass|vibraphone)(?=_|$)/)?.[0];
       if (framedInstrument && !this.sceneManager.allInstruments[framedInstrument]) {
         this._selectCameraPreset('overview');

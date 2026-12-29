@@ -17,6 +17,7 @@ export class AirIntakeEffect {
     this.direction = outwardDirection.clone().normalize();
     this.distance = distance;
     this.active = false;
+    this.reverse = false;
     this.elapsed = 0;
     this.velocity = 0.8;
     this.rings = [];
@@ -88,10 +89,11 @@ export class AirIntakeEffect {
     this.rings.forEach((ring) => {
       ring.mesh.visible = true;
       const progress = (this.elapsed * 1.55 + ring.offset) % 1;
-      const distanceFromMouth = this.distance * (1 - progress);
+      const fraction = this.reverse ? progress : 1 - progress;
+      const distanceFromMouth = this.distance * fraction;
 
       ring.mesh.position.copy(this.origin).addScaledVector(this.direction, distanceFromMouth);
-      const size = ring.scale * (0.62 + (1 - progress) * 1.45);
+      const size = ring.scale * (0.62 + fraction * 1.45);
       ring.mesh.scale.setScalar(size);
 
       const fadeIn = Math.min(1, progress / 0.16);

@@ -1,7 +1,8 @@
+import { CATALOG_IDS, CATALOG_PROGRAMS, catalogInstrument } from './SoloCatalog.js';
 import * as toneMidi from '@tonejs/midi';
 import { readSongPreset, writeSongPreset, deleteSongPreset } from './SongPresets.js';
 import { WOODWIND_LABEL, WOODWIND_PROGRAMS, WOODWINDS, woodwindFamily, woodwindProgram } from './WoodwindParts.js';
-import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from './SoloParts.js';
+import { BOWED_SOLOS, BRASS_SOLOS, FRETTED_SOLOS, soloFamily } from './SoloParts.js';
 import { KaraokeParser } from './KaraokeParser.js';
 const Midi = toneMidi.Midi || toneMidi.default?.Midi || toneMidi.default || toneMidi;
 
@@ -31,7 +32,7 @@ const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
 const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', ...WOODWINDS]);
 const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, ...BRASS_SOLOS]);
-const NAMED_PROGRAMS = new Set(['hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
+const NAMED_PROGRAMS = new Set([...CATALOG_IDS, 'hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
 const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
 const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
@@ -63,7 +64,8 @@ function assignTrackInstances(tracks, pianoLayout) {
     let mixerIndex = counts.get(instrument) ?? 0;
     // Splitting a part into several tracks on the same MIDI channel should
     // not create extra instruments. Distinct channels can play independently.
-    if (soloFamily(instrument)) {
+    // Fretted tracks keep their existing individual mixer IDs, even on a shared channel.
+    if (soloFamily(instrument) && !FRETTED_SOLOS.includes(instrument)) {
       const key = instrument + ':' + track.channel;
       if (!soloChannels.has(key)) {
         soloChannels.set(key, mixerIndex);
@@ -94,6 +96,7 @@ export const DEFAULT_GM_PROGRAMS = {
   strings: 48,
   brass: 61,
   ...WOODWIND_PROGRAMS,
+  ...CATALOG_PROGRAMS,
   hammond: 16,
   pipeOrgan: 19,
   drums: 0,
@@ -136,9 +139,9 @@ export const DEFAULT_GM_PROGRAMS = {
  */
 export const GM_PROGRAM_TO_INSTRUMENT = {
   // 0-7: Piano
-  0: 'piano', 1: 'piano', 2: 'piano', 3: 'piano', 4: 'piano', 5: 'piano', 6: 'piano', 7: 'piano',
+  0: 'piano', 1: 'piano', 2: 'piano', 3: 'piano', 4: 'piano', 5: 'piano', 6: 'harpsichord', 7: 'piano',
   // 8-15: Chromatic Percussion
-  8: 'xylophone', 9: 'xylophone', 10: 'xylophone', 11: 'vibraphone', 12: 'xylophone', 13: 'xylophone', 14: 'tubularBells', 15: 'xylophone',
+  8: 'celesta', 9: 'glockenspiel', 10: 'musicBox', 11: 'vibraphone', 12: 'marimba', 13: 'xylophone', 14: 'tubularBells', 15: 'xylophone',
   // 16-23: Organ, Accordion & Harmonica
   16: 'hammond', 17: 'hammond', 18: 'hammond', 19: 'pipeOrgan', 20: 'piano', 21: 'accordion', 22: 'harmonica', 23: 'accordion',
   // 24-31: Guitar
@@ -156,7 +159,7 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 68-71: Pipes / Reeds
   68: 'oboe', 69: 'englishHorn', 70: 'bassoon', 71: 'clarinet',
   // 72-79: Pipes / Woodwinds (74 = Recorder / Flauta Dulce)
-  72: 'piccolo', 73: 'flute', 74: 'recorder', 75: 'panFlute', 76: 'flute', 77: 'flute', 78: 'flute', 79: 'flute',
+  72: 'piccolo', 73: 'flute', 74: 'recorder', 75: 'panFlute', 76: 'flute', 77: 'shakuhachi', 78: 'flute', 79: 'ocarina',
   // 80-87: Synth Lead
   80: 'synth', 81: 'synth', 82: 'synth', 83: 'synth', 84: 'synth', 85: 'synth', 86: 'synth', 87: 'synth',
   // 88-95: Synth Pad
@@ -164,14 +167,15 @@ export const GM_PROGRAM_TO_INSTRUMENT = {
   // 96-103: Synth Effects
   96: 'synth', 97: 'synth', 98: 'synth', 99: 'synth', 100: 'synth', 101: 'synth', 102: 'synth', 103: 'synth',
   // 104-111: Ethnic
-  104: 'guitar', 105: 'banjo', 106: 'guitar', 107: 'guitar', 108: 'xylophone', 109: 'flute', 110: 'violin', 111: 'flute',
+  104: 'sitar', 105: 'banjo', 106: 'shamisen', 107: 'koto', 108: 'kalimba', 109: 'bagpipe', 110: 'violin', 111: 'flute',
   // 112-119: Percussive & Drums (113 = Agogo -> timbales set, 119 = Reverse Cymbal -> played on drum kit cymbal)
-  112: 'xylophone', 113: 'timbales', 114: 'xylophone', 115: 'xylophone', 116: 'drums', 117: 'drums', 118: 'drums', 119: 'drums',
+  112: 'xylophone', 113: 'timbales', 114: 'steelDrums', 115: 'xylophone', 116: 'drums', 117: 'drums', 118: 'drums', 119: 'drums',
   // 120-127: Sound Effects
   120: 'guitar', 121: 'flute', 122: 'synth', 123: 'synth', 124: 'synth', 125: 'synth', 126: 'synth', 127: 'drums'
 };
 
 const VALID_3D_INSTRUMENTS = new Set([
+  ...CATALOG_IDS,
   'piano', 'hammond', 'pipeOrgan', 'choir', 'strings', 'brass', ...WOODWINDS, 'drums', 'bass', 'doubleBass', 'guitar', 'acousticGuitar',
   'trumpet', 'trombone', 'tuba', 'frenchHorn', 'sax', 'violin', 'viola', 'cello', 'vibraphone', 'xylophone', 'tubularBells', 'synth', 'cabasa', 'congas', 'timbales',
   'tambourine', 'maracas', 'whistle', 'guiro', 'triangle', 'harp', 'harmonica', 'accordion', 'banjo', 'timpani', 'recorder', 'clap'
@@ -496,7 +500,7 @@ export class MidiPlayer {
 
     // A studio track can supply its GM program separately from the keyboard family.
     const model = GM_PROGRAM_TO_INSTRUMENT[track.programNumber];
-    if (SUSTAINED.has(model) || model === 'vibraphone' || ORCHESTRAL_SOLOS.has(model)) return model;
+    if (CATALOG_IDS.includes(model) || SUSTAINED.has(model) || model === 'vibraphone' || ORCHESTRAL_SOLOS.has(model)) return model;
 
     // 2. Direct valid string instrument (e.g. from studio DemoSongs)
     if (typeof track.instrument === 'string' && VALID_3D_INSTRUMENTS.has(track.instrument)) {
@@ -515,6 +519,8 @@ export class MidiPlayer {
 
     // 4. High-Precision Track Name Inspection (Arranger Intent for Program 0 or unassigned tracks)
     const label = trackName.replaceAll('_', ' ');
+    const catalog = catalogInstrument(label) ?? catalogInstrument(track.instrument?.name);
+    if (catalog) return catalog;
     if (/\b(?:vibra(?:phones?)?|vibr[aá]fonos?|vibrafon[oi]?|vibes?)\b/i.test(label)) return 'vibraphone';
     const wind = woodwindProgram(label) ?? woodwindProgram(track.instrument?.name);
     if (wind !== null) return GM_PROGRAM_TO_INSTRUMENT[wind];
@@ -548,7 +554,7 @@ export class MidiPlayer {
     }
 
     // C. Piano / Keyboard / Organ:
-    if (/\b(piano|pno|grand\s*piano|keyboard|teclado|rhodes|wurlitzer|clavinet|clavi|harpsichord|organ[oó]?)\b/i.test(trackName)) {
+    if (/\b(piano|pno|grand\s*piano|keyboard|teclado|rhodes|wurlitzer|clavinet|clavi|organ[oó]?)\b/i.test(trackName)) {
       return 'piano';
     }
 
@@ -665,7 +671,7 @@ export class MidiPlayer {
     }
 
     // K. Flute / Woodwinds:
-    if (/\b(flutes?|flautas?|whistle|ocarina)\b/i.test(trackName)) {
+    if (/\b(flutes?|flautas?|whistle)\b/i.test(trackName)) {
       return 'flute';
     }
 
@@ -675,7 +681,7 @@ export class MidiPlayer {
     }
 
     // L. Xylophone / Chromatic Mallets:
-    if (/\b(xylo(phone)?|xil[oó]fono|marimba|glockenspiel|glock|bells?|campanas?|celesta|dulcimer|chimes?|steel\s*drums?)\b/i.test(trackName)) {
+    if (/\b(xylo(phone)?|xil[oó]fono|bells?|campanas?|dulcimer|chimes?)\b/i.test(trackName)) {
       return 'xylophone';
     }
 

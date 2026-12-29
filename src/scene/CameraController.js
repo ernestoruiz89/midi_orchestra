@@ -1,4 +1,5 @@
-import { BOWED_SOLOS, BRASS_SOLOS, soloFamily } from '../audio/SoloParts.js';
+import { SOLO_VIEWS } from './SoloViews.js';
+import { BOWED_SOLOS, BRASS_SOLOS, FRETTED_SOLOS, soloFamily } from '../audio/SoloParts.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
@@ -34,22 +35,9 @@ export class CameraController {
       drums: { pos: new THREE.Vector3(0.00, 2.30, 4.05), target: new THREE.Vector3(0.00, 0.95, 0.20) },
       drums_overhead: { pos: new THREE.Vector3(0.00, 3.40, 1.35), target: new THREE.Vector3(0.00, 0.85, 0.20) },
       drums_side: { pos: new THREE.Vector3(-2.45, 1.65, 2.15), target: new THREE.Vector3(0.00, 0.95, 0.20) },
-      guitar: { pos: new THREE.Vector3(2.85, 1.45, 3.85), target: new THREE.Vector3(2.80, 1.25, 0.95) },
-      guitar_neck: { pos: new THREE.Vector3(3.10, 1.45, 2.45), target: new THREE.Vector3(2.95, 1.30, 0.95) },
-      guitar_closeup: { pos: new THREE.Vector3(2.45, 1.35, 2.45), target: new THREE.Vector3(2.55, 1.20, 0.95) },
-      acousticGuitar: { pos: new THREE.Vector3(1.25, 1.45, 3.90), target: new THREE.Vector3(1.20, 1.25, 1.42) },
-      acousticGuitar_neck: { pos: new THREE.Vector3(1.50, 1.45, 2.85), target: new THREE.Vector3(1.35, 1.30, 1.42) },
-      acousticGuitar_closeup: { pos: new THREE.Vector3(0.95, 1.35, 2.85), target: new THREE.Vector3(1.05, 1.20, 1.42) },
-      acousticGuitar_2: { pos: new THREE.Vector3(1.48, 1.40, 3.65), target: new THREE.Vector3(1.42, 1.18, 1.20) },
-      acousticGuitar_3: { pos: new THREE.Vector3(1.70, 1.35, 3.40), target: new THREE.Vector3(1.65, 1.10, 0.95) },
-      acousticGuitar_4: { pos: new THREE.Vector3(1.92, 1.30, 3.15), target: new THREE.Vector3(1.88, 1.05, 0.70) },
       banjo: { pos: new THREE.Vector3(2.10, 1.45, 3.85), target: new THREE.Vector3(2.05, 1.15, 1.25) },
       banjo_neck: { pos: new THREE.Vector3(2.35, 1.45, 2.75), target: new THREE.Vector3(2.15, 1.25, 1.25) },
       banjo_closeup: { pos: new THREE.Vector3(1.75, 1.30, 2.65), target: new THREE.Vector3(1.95, 1.15, 1.25) },
-      bass: { pos: new THREE.Vector3(-2.00, 1.35, 2.75), target: new THREE.Vector3(-2.00, 1.25, -0.10) },
-      bass_closeup: { pos: new THREE.Vector3(-2.15, 1.25, 1.45), target: new THREE.Vector3(-2.05, 1.15, -0.10) },
-      recorder: { pos: new THREE.Vector3(1.95, 0.83, 4.18), target: new THREE.Vector3(1.60, 0.76, 1.80) },
-      recorder_closeup: { pos: new THREE.Vector3(1.68, 1.33, 2.26), target: new THREE.Vector3(1.60, 1.34, 1.80) },
       xylophone: { pos: new THREE.Vector3(-3.00, 1.58, 2.10), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
       xylophone_topdown: { pos: new THREE.Vector3(-3.37, 2.25, 0.70), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
       xylophone_closeup: { pos: new THREE.Vector3(-3.23, 1.10, 1.15), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
@@ -84,8 +72,6 @@ export class CameraController {
       harp_closeup: { pos: new THREE.Vector3(-2.00, 1.20, -0.05), target: new THREE.Vector3(-4.20, 0.95, -0.82) },
       accordion: { pos: new THREE.Vector3(-1.70, 1.25, 3.10), target: new THREE.Vector3(-1.75, 1.15, 1.95) },
       accordion_closeup: { pos: new THREE.Vector3(-1.70, 1.18, 2.70), target: new THREE.Vector3(-1.75, 1.15, 1.95) },
-      harmonica: { pos: new THREE.Vector3(1.35, 1.38, 2.95), target: new THREE.Vector3(1.15, 1.25, 2.30) },
-      harmonica_closeup: { pos: new THREE.Vector3(1.23, 1.33, 2.46), target: new THREE.Vector3(1.15, 1.25, 2.30) },
       stage_wing_left: { pos: new THREE.Vector3(-6.2, 3.4, 6.2), target: new THREE.Vector3(0.6, 1.25, -0.4) },
       stage_wing_right: { pos: new THREE.Vector3(6.2, 3.4, 6.2), target: new THREE.Vector3(-0.6, 1.25, -0.4) },
       conductor: { pos: new THREE.Vector3(0, 1.8, 5.8), target: new THREE.Vector3(0, 1.8, 0) }
@@ -93,6 +79,7 @@ export class CameraController {
 
     // Resolve shared camera links even before the first layout.
     const local = (x, y, z) => new THREE.Vector3(x, y, z);
+    for (const kind of Object.keys(SOLO_VIEWS)) this._catalogPresets(kind, local);
     this._organPresets(local);
     this._hammondPresets(local);
     this._choirPresets(local);
@@ -100,7 +87,8 @@ export class CameraController {
     for (const kind of BOWED_SOLOS) this._bowedPresets(kind, local);
     for (const kind of BRASS_SOLOS) this._brassSoloPresets(kind, local);
     this._brassPresets(local);
-    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute']) this._windPresets(kind, local);
+    for (const kind of FRETTED_SOLOS) this._frettedPresets(kind, local);
+    for (const kind of ['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute', 'harmonica', 'recorder']) this._windPresets(kind, local);
     this._vibraphonePresets(local);
     this.currentPreset = 'overview';
     this.isTransitioning = false;
@@ -195,10 +183,12 @@ export class CameraController {
     const vibes = name.startsWith('vibraphone') || (name === 'overview' && this.soloVibraphone);
     const solo = soloFamily(name === 'overview' ? this.soloInstrument : name);
     const soloRow = name === 'overview' && this.soloRow;
-    if (soloRow || (solo && !name.endsWith('_closeup'))) {
-      const [width, height] = soloRow || {
-        sax: [1.04, 1.48], oboe: [0.62, 1.35], englishHorn: [0.66, 1.52], bassoon: [0.78, 2.05],
-        piccolo: [1.18, 0.44], flute: [2.08, 0.72], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
+    if (soloRow || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
+      const [width, height] = soloRow || SOLO_VIEWS[solo]?.frame || {
+        sax: [1.04, 1.48], oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
+        guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96],
+        recorder: [0.86, 1.36], harmonica: [1.44, 0.75],
+        piccolo: [1.49, 0.665], flute: [2.08, 0.72], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
         violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
         trumpet: [1.46, 0.64], trombone: [2.45, 0.98], tuba: [1.05, 1.59], frenchHorn: [1.46, 0.96]
       }[solo];
@@ -303,8 +293,42 @@ export class CameraController {
     };
   }
 
+  _catalogPresets(name, local) {
+    const { eye, aim, detail, focus } = SOLO_VIEWS[soloFamily(name)];
+    this.presets[name] = { pos: local(...eye), target: local(...aim) };
+    this.presets[name + '_closeup'] = { pos: local(...detail), target: local(...focus) };
+  }
+
+  _frettedPresets(name, local) {
+    const bass = soloFamily(name) === 'bass';
+    this.presets[name] = { pos: local(0.15, 0.14, bass ? 2.26 : 1.51), target: local(-0.02, 0, 0) };
+    this.presets[name + '_neck'] = {
+      pos: local(0.44, 0.31, 0.58), target: local(0.11, bass ? 0.25 : 0.043, 0.01)
+    };
+    this.presets[name + '_closeup'] = {
+      pos: local(-0.56, 0.065, 0.88), target: local(bass ? -0.226 : -0.39, bass ? -0.43 : -0.118, 0)
+    };
+  }
+
   _windPresets(name, local) {
     const kind = soloFamily(name);
+    if (kind === 'recorder') {
+      this.presets[name] = { pos: local(0.12, -0.11, 1.49), target: local(0, 0.021, 0) };
+      this.presets[name + '_closeup'] = { pos: local(-0.16, 0.045, 0.51), target: local(0.025, -0.075, 0.058) };
+      this.presets[name + '_rear'] = { pos: local(0.12, 0.22, -0.46), target: local(0, 0.018, -0.03) };
+      this.presets[name + '_bell'] = { pos: local(0.22, -0.64, 0.59), target: local(0.105, -0.376, 0.15) };
+      return;
+    }
+    if (kind === 'harmonica') {
+      this.presets[name] = { pos: local(-0.115, 0.32, 1.05), target: local(0, 0.04, 0) };
+      this.presets[name + '_closeup'] = { pos: local(0.47, 0.19, 0.51), target: local(0.04, 0.055, 0.088) };
+      return;
+    }
+    if (kind === 'piccolo') {
+      this.presets[name] = { pos: local(-0.02, 0.17, 0.97), target: local(0.07, 0.03, 0) };
+      this.presets[name + '_closeup'] = { pos: local(0.42, 0.175, 0.35), target: local(0.11, 0.027, 0.024) };
+      return;
+    }
     if (kind === 'flute') {
       this.presets[name] = { pos: local(0.08, 0.24, 1.29), target: local(0.115, 0.045, 0) };
       this.presets[name + '_closeup'] = { pos: local(0.52, 0.32, 0.47), target: local(0.21, 0.025, 0.05) };
@@ -326,12 +350,12 @@ export class CameraController {
       this.presets[name + '_closeup'] = { pos: local(-0.12, 0.68, 0.65), target: local(0, 0.30, 0) };
       return;
     }
-    const x = kind === 'bassoon' ? 0.065 : 0;
-    const y = { oboe: 0.07, englishHorn: 0.07, bassoon: 0.15, piccolo: 0.02 }[kind];
-    const distance = { oboe: 1.68, englishHorn: 1.94, bassoon: 2.43, piccolo: 0.94 }[kind];
-    this.presets[name] = { pos: local(0.22, y + 0.12, distance), target: local(x, y, 0) };
+    const x = kind === 'bassoon' ? 0.169 : kind === 'englishHorn' ? 0.073 : 0;
+    const y = { oboe: 0.024, englishHorn: 0.022, bassoon: 0.148 }[kind];
+    const distance = { oboe: 1.68, englishHorn: 1.94, bassoon: 2.43 }[kind];
+    this.presets[name] = { pos: local(0.18, y + (kind === 'bassoon' ? 0.57 : -0.24), distance), target: local(x, y, 0) };
     this.presets[name + '_closeup'] = {
-      pos: local(0.12, 0.16, kind === 'bassoon' ? 0.68 : 0.49),
+      pos: local(0.25, 0.18, kind === 'bassoon' ? 0.74 : 0.59),
       target: local(0.012, 0.017, 0.025)
     };
   }
@@ -405,11 +429,15 @@ export class CameraController {
       basePos.z + (-lx * sin + lz * cos)
     );
 
+    if (SOLO_VIEWS[soloFamily(name)]) {
+      this._catalogPresets(name, localToWorld);
+      return;
+    }
     if (name === 'vibraphone') {
       this._vibraphonePresets(localToWorld);
       return;
     }
-    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute'].includes(soloFamily(name))) {
+    if (['oboe', 'englishHorn', 'bassoon', 'piccolo', 'panFlute', 'sax', 'clarinet', 'flute', 'harmonica', 'recorder'].includes(soloFamily(name))) {
       this._windPresets(name, localToWorld);
       return;
     }
@@ -572,36 +600,8 @@ export class CameraController {
       return;
     }
 
-    if (name.startsWith('guitar')) {
-      // Entire guitar section: headstock, neck, body, pickups, and stand fully framed
-      this.presets[name] = {
-        pos: localToWorld(0.18, 0.25, 2.65),
-        target: localToWorld(0.18, 0.10, 0.0)
-      };
-      this.presets[`${name}_neck`] = {
-        pos: localToWorld(0.48, 0.25, 1.65),
-        target: localToWorld(0.35, 0.15, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.10, 0.18, 1.65),
-        target: localToWorld(-0.05, 0.08, 0.0)
-      };
-      return;
-    }
-
-    if (name.startsWith('acousticGuitar')) {
-      this.presets[name] = {
-        pos: localToWorld(0.15, 0.25, 2.60),
-        target: localToWorld(0.15, 0.10, 0.0)
-      };
-      this.presets[`${name}_neck`] = {
-        pos: localToWorld(0.45, 0.25, 1.65),
-        target: localToWorld(0.30, 0.15, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.10, 0.18, 1.65),
-        target: localToWorld(-0.05, 0.08, 0.0)
-      };
+    if (FRETTED_SOLOS.includes(soloFamily(name))) {
+      this._frettedPresets(name, localToWorld);
       return;
     }
 
@@ -621,19 +621,6 @@ export class CameraController {
       return;
     }
 
-    if (name.startsWith('bass')) {
-      // Entire bass guitar: top peg, headstock, neck, pickups, body, stand fully framed
-      this.presets[name] = {
-        pos: localToWorld(0.0, 0.35, 2.75),
-        target: localToWorld(0.0, 0.25, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.15, 0.20, 1.55),
-        target: localToWorld(-0.05, 0.12, 0.0)
-      };
-      return;
-    }
-
     if (BRASS_SOLOS.includes(soloFamily(name))) {
       this._brassSoloPresets(name, localToWorld);
       return;
@@ -641,27 +628,6 @@ export class CameraController {
 
     if (BOWED_SOLOS.includes(soloFamily(name))) {
       this._bowedPresets(name, localToWorld);
-      return;
-    }
-
-    if (name.startsWith('recorder')) {
-      // Full stand & instrument hero perspective: gleaming silver chrome base plate and ivory body
-      this.presets[name] = {
-        pos: localToWorld(0.35, -0.45, 2.38),
-        target: localToWorld(0.0, -0.52, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.08, 0.05, 0.46),
-        target: localToWorld(0.0, 0.06, 0.0)
-      };
-      this.presets[`${name}_rear`] = {
-        pos: localToWorld(0.05, 0.20, -0.24),
-        target: localToWorld(0.0, 0.14, -0.01)
-      };
-      this.presets[`${name}_bell`] = {
-        pos: localToWorld(0.07, -0.14, 0.22),
-        target: localToWorld(0.0, -0.16, 0.02)
-      };
       return;
     }
 
@@ -722,19 +688,6 @@ export class CameraController {
       this.presets[`${name}_closeup`] = {
         pos: localToWorld(0.18, 0.12, 0.72),
         target: localToWorld(0.02, 0.0, 0.05)
-      };
-      return;
-    }
-
-    if (name.startsWith('harmonica')) {
-      // Macro concert framing showcasing the 12 air holes and breath wave emission
-      this.presets[name] = {
-        pos: localToWorld(0.14, 0.14, 0.52),
-        target: localToWorld(0.0, 0.0, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.06, 0.07, 0.30),
-        target: localToWorld(0.0, 0.0, 0.01)
       };
       return;
     }
@@ -807,9 +760,10 @@ export class CameraController {
     this.sectionCount = activeKeys.every(key => ['strings', 'brass', 'choir'].includes(key)) ? activeKeys.length : 0;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
-    const sideClearance = activeKeys.some(id => [...BOWED_SOLOS, 'panFlute', 'trombone'].includes(soloFamily(id))) ? 1.32 : 0.65;
+    const sideClearance = activeKeys.some(id => [...BOWED_SOLOS, 'panFlute', 'trombone', 'bassoon', 'oboe'].includes(soloFamily(id))) ? 1.32 : 0.65;
     const hasBass = activeKeys.some(id => soloFamily(id) === 'doubleBass');
-    const rowHeight = hasBass ? 3.12 : activeKeys.includes('cello') ? 2.54 : 2.18;
+    const catalogRow = activeKeys.some(id => SOLO_VIEWS[soloFamily(id)]);
+    const rowHeight = catalogRow ? Math.max(1.9, size.y + 0.4) : hasBass ? 3.12 : activeKeys.includes('cello') ? 2.54 : 2.18;
     this.soloRow = activeKeys.length > 1 && activeKeys.every(soloFamily)
       ? [size.x + sideClearance, rowHeight] : null;
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
@@ -846,6 +800,15 @@ export class CameraController {
       this.presets.overview = {
         pos: new THREE.Vector3(center.x, hasBass ? 1.69 : 1.52, center.z + 3.0),
         target: new THREE.Vector3(center.x, hasBass ? 1.56 : 1.39, center.z)
+      };
+    }
+    if (this.soloRow && catalogRow) {
+      const depth = size.z;
+      this.soloRow[0] += depth * 0.64;
+      this.soloRow[1] += depth * 0.34;
+      this.presets.overview = {
+        pos: new THREE.Vector3(center.x, center.y + 1.84, center.z + 3.76),
+        target: center.clone()
       };
     }
     if (this.soloVibraphone) {

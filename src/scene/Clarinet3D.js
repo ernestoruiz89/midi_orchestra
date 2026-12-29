@@ -1,4 +1,4 @@
-import { WoodwindWithAir3D } from './Woodwind3D.js';
+import { Woodwind3D } from './Woodwind3D.js';
 
 // Boehm system, written E3 through G6. Bits 0–5 follow the two hands
 // from top to bottom. The upper register repeats the low one a twelfth up.
@@ -32,9 +32,10 @@ function clarinetFingering(pitch) {
   return register | thumb | altissimo[written - 85];
 }
 
-export class Clarinet3D extends WoodwindWithAir3D {
+export class Clarinet3D extends Woodwind3D {
   constructor(scene) {
-    super(scene, 'clarinet', clarinetFingering, {
+    super(scene, 'clarinet', {
+      chart: clarinetFingering,
       intake: { distance: 0.108 },
       wave: { radius: 0.040, thickness: 0.0028, tubular: true, color: 0xffdf79, duration: 0.55, travel: -0.19, growth: 2.3 }
     });

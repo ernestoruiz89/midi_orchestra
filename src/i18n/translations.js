@@ -2,6 +2,15 @@
  * Translations dictionary for MIDI Orchestra
  * Supports English (en) and Spanish (es)
  */
+const soloEnglish = {
+  marimba: 'Marimba', glockenspiel: 'Glockenspiel', celesta: 'Celesta', musicBox: 'Music Box',
+  kalimba: 'Kalimba', steelDrums: 'Steel Drums', sitar: 'Sitar', shamisen: 'Shamisen', koto: 'Koto',
+  bagpipe: 'Bagpipes', ocarina: 'Ocarina', shakuhachi: 'Shakuhachi', harpsichord: 'Harpsichord'
+};
+const soloSpanish = {
+  ...soloEnglish, musicBox: 'Caja de música', bagpipe: 'Gaita', harpsichord: 'Clavecín', steelDrums: 'Steel drums'
+};
+
 export const translations = {
   en: {
     search: {
@@ -92,6 +101,7 @@ export const translations = {
       englishHorn: 'English horn',
       bassoon: 'Bassoon',
       piccolo: 'Piccolo',
+      ...soloEnglish,
       panFlute: 'Pan Flute',
       panFlutePipes: 'Pipe detail',
       choir: '🎶 Choir',
@@ -316,6 +326,7 @@ export const translations = {
       englishHorn: 'English horn',
       bassoon: 'Bassoon',
       piccolo: 'Piccolo',
+      ...soloEnglish,
       panFlute: 'Pan Flute',
       choir: 'Choir',
       hammond: 'Hammond B-3',
@@ -472,6 +483,7 @@ export const translations = {
       englishHorn: 'Corno inglés',
       bassoon: 'Fagot',
       piccolo: 'Flautín',
+      ...soloSpanish,
       panFlute: 'Flauta de Pan',
       panFlutePipes: 'Detalle de tubos',
       choir: '🎶 Coro',
@@ -695,6 +707,7 @@ export const translations = {
       englishHorn: 'Corno inglés',
       bassoon: 'Fagot',
       piccolo: 'Flautín',
+      ...soloSpanish,
       panFlute: 'Flauta de Pan',
       choir: 'Coro',
       pipeOrgan: 'Órgano de tubos',

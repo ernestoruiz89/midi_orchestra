@@ -1,0 +1,30 @@
+// All positions relative to the instrument's stage anchor. The frame includes
+// the playing envelope (mallets, plectra and breath), not just the static mesh.
+export const SOLO_VIEWS = {
+  marimba: { frame:[3.46,1.95], floor:[2.96,1.37], eye:[0.61,2.66,2.68], aim:[0,0.76,0],
+    detail:[0.37,1.67,0.82], focus:[-0.12,0.93,0.038] },
+  glockenspiel: { frame:[1.78,1.42], floor:[1.57,0.96], eye:[0.28,2.18,1.68], aim:[0,0.678,0],
+    detail:[0.27,1.53,0.493], focus:[0,0.91,0] },
+  steelDrums: { frame:[2.05,1.72], floor:[1.98,1.27], eye:[0.38,2.98,1.744], aim:[0,0.77,0],
+    detail:[0.22,2.23,0.58], focus:[0,1.035,0] },
+  musicBox: { frame:[1.88,1.55], floor:[1.67,1.36], eye:[0.73,1.31,1.88], aim:[0.017,0.074,0],
+    detail:[0.45,0.51,0.48], focus:[0,0,0.051] },
+  kalimba: { frame:[1.49,1.41], floor:[1.28,0.94], eye:[0.22,0.07,1.68], aim:[0,0,0],
+    detail:[0.21,0.393,0.871], focus:[0,0.14,0.134] },
+  celesta: { frame:[1.95,1.87], floor:[1.73,1.17], eye:[0.82,1.46,2.44], aim:[0,0.713,0],
+    detail:[0.49,1.463,0.954], focus:[0,0.925,0.156] },
+  harpsichord: { frame:[3.54,3.12], floor:[2.11,2.64], eye:[2.48,3.22,3.19], aim:[0,1.105,-0.177],
+    detail:[0.62,1.887,1.289], focus:[0,0.852,0.452] },
+  sitar: { frame:[1.43,2.06], floor:[1.28,1.08], eye:[0.22,0.27,2.52], aim:[0,0.038,0],
+    detail:[0.143,-0.095,0.932], focus:[-0.143,-0.359,0.122] },
+  shamisen: { frame:[1.93,1.62], floor:[1.89,1.08], eye:[0.288,0.184,2.16], aim:[0,0,0],
+    detail:[-0.519,-0.027,0.987], focus:[-0.234,-0.212,0.12] },
+  koto: { frame:[3.29,1.66], floor:[2.98,1.08], eye:[0.784,1.988,1.534], aim:[0,0.427,0],
+    detail:[0.764,1.058,0.751], focus:[0.319,0.598,0] },
+  ocarina: { frame:[1.65,1.37], floor:[1.54,1.02], eye:[0.161,0.416,1.78], aim:[0,0.111,0],
+    detail:[0.322,0.238,1.01], focus:[0,0.024,0.161] },
+  shakuhachi: { frame:[1.033,1.98], floor:[0.72,0.89], eye:[0.175,-0.145,2.368], aim:[0,0.035,0],
+    detail:[0.276,0.25,0.608], focus:[0,0.04,0.05] },
+  bagpipe: { frame:[2.05,2.71], floor:[1.72,1.07], eye:[0.525,0.362,3.19], aim:[0,0.006,0],
+    detail:[0.802,-0.107,1.447], focus:[0.127,-0.217,0.039] }
+};

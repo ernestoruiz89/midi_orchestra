@@ -32,7 +32,7 @@ export class InstrumentDetail {
   setVisible(visible) {
     this.group.visible = visible;
     // Removing a point light changes the shader for every mesh on stage.
-    // During a rest, keep the piano and harmonica lights in the scene at zero
+    // During a rest, keep the local lights in the scene at zero
     // intensity. Reparenting with add() preserves their local offsets.
     for (const { light, intensity } of this.localLights) {
       const parent = visible ? this.group : this.group.parent;

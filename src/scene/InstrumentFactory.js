@@ -1,3 +1,8 @@
+import { Mallet3D } from './Mallet3D.js';
+import { Tine3D } from './Tine3D.js';
+import { HistoricalKeyboard3D } from './HistoricalKeyboard3D.js';
+import { Plucked3D } from './Plucked3D.js';
+import { TraditionalWind3D } from './TraditionalWind3D.js';
 import { Piano3D } from './Piano3D.js';
 import { PanFlute3D } from './PanFlute3D.js';
 import { Woodwind3D } from './Woodwind3D.js';
@@ -42,6 +47,19 @@ import { Tuba3D } from './Tuba3D.js';
 
 // Models are constructed only for assigned MIDI instances.
 export const instrumentFactories = {
+  marimba: scene => new Mallet3D(scene, 'marimba'),
+  glockenspiel: scene => new Mallet3D(scene, 'glockenspiel'),
+  steelDrums: scene => new Mallet3D(scene, 'steelDrums'),
+  kalimba: scene => new Tine3D(scene, 'kalimba'),
+  musicBox: scene => new Tine3D(scene, 'musicBox'),
+  harpsichord: scene => new HistoricalKeyboard3D(scene, 'harpsichord'),
+  celesta: scene => new HistoricalKeyboard3D(scene, 'celesta'),
+  sitar: scene => new Plucked3D(scene, 'sitar'),
+  shamisen: scene => new Plucked3D(scene, 'shamisen'),
+  koto: scene => new Plucked3D(scene, 'koto'),
+  ocarina: scene => new TraditionalWind3D(scene, 'ocarina'),
+  shakuhachi: scene => new TraditionalWind3D(scene, 'shakuhachi'),
+  bagpipe: scene => new TraditionalWind3D(scene, 'bagpipe'),
   choir: scene => new Choir3D(scene),
   strings: scene => new StringSection3D(scene),
   brass: scene => new BrassSection3D(scene),
@@ -60,20 +78,9 @@ export const instrumentFactories = {
     const instrument = new DrumKit3D(scene);
     return instrument;
   },
-  guitar: (scene) => {
-    const instrument = new Guitar3D(scene, { index: 1 });
-    instrument.group.position.set(1.65, 1.25, 0.95);
-    return instrument;
-  },
-  acousticGuitar: (scene) => {
-    const instrument = new AcousticGuitar3D(scene, { index: 1 });
-    instrument.group.position.set(1.05, 1.17, 1.45);
-    return instrument;
-  },
-  bass: (scene) => {
-    const instrument = new Bass3D(scene);
-    return instrument;
-  },
+  guitar: scene => new Guitar3D(scene),
+  acousticGuitar: scene => new AcousticGuitar3D(scene),
+  bass: scene => new Bass3D(scene),
   doubleBass: scene => new DoubleBass3D(scene),
   trumpet: scene => new Trumpet3D(scene),
   frenchHorn: scene => new FrenchHorn3D(scene),
@@ -162,56 +169,19 @@ export const instrumentFactories = {
   },
   trombone: scene => new Trombone3D(scene),
   tuba: scene => new Tuba3D(scene),
-  guitar_2: (scene) => {
-    const instrument = new Guitar3D(scene, { index: 2 });
-    instrument.group.position.set(1.90, 1.15, 0.65);
-    instrument.group.visible = false;
-    return instrument;
-  },
-  guitar_3: (scene) => {
-    const instrument = new Guitar3D(scene, { index: 3 });
-    instrument.group.position.set(2.15, 1.05, 0.35);
-    instrument.group.visible = false;
-    return instrument;
-  },
-  guitar_4: (scene) => {
-    const instrument = new Guitar3D(scene, { index: 4 });
-    instrument.group.position.set(2.40, 0.95, 0.05);
-    instrument.group.visible = false;
-    return instrument;
-  },
-  acousticGuitar_2: (scene) => {
-    const instrument = new AcousticGuitar3D(scene, { index: 2 });
-    instrument.group.position.set(1.28, 1.08, 1.20);
-    instrument.group.visible = false;
-    return instrument;
-  },
-  acousticGuitar_3: (scene) => {
-    const instrument = new AcousticGuitar3D(scene, { index: 3 });
-    instrument.group.position.set(1.50, 0.99, 0.95);
-    instrument.group.visible = false;
-    return instrument;
-  },
-  acousticGuitar_4: (scene) => {
-    const instrument = new AcousticGuitar3D(scene, { index: 4 });
-    instrument.group.position.set(1.72, 0.90, 0.70);
-    instrument.group.visible = false;
-    return instrument;
-  },
+  guitar_2: scene => new Guitar3D(scene, { index: 2 }),
+  guitar_3: scene => new Guitar3D(scene, { index: 3 }),
+  guitar_4: scene => new Guitar3D(scene, { index: 4 }),
+  acousticGuitar_2: scene => new AcousticGuitar3D(scene, { index: 2 }),
+  acousticGuitar_3: scene => new AcousticGuitar3D(scene, { index: 3 }),
+  acousticGuitar_4: scene => new AcousticGuitar3D(scene, { index: 4 }),
   trumpet_2: scene => new Trumpet3D(scene, 'nickel'),
   sax_2: scene => new Saxophone3D(scene, 'nickel'),
   violin_2: scene => new Violin3D(scene, true),
   cello_2: scene => new Cello3D(scene, true),
   doubleBass_2: scene => new DoubleBass3D(scene, true),
   flute_2: scene => new Flute3D(scene, 0xe8b898), // Rose gold
-  bass_2: (scene) => {
-    const instrument = new Bass3D(scene);
-    instrument.group.position.set(-2.9, 0.95, -1.0);
-    instrument.group.rotation.y = 0.38;
-    instrument.bodyMaterial.color.setHex(0x1a1a20); // Matte Black Precision Bass
-    instrument.group.visible = false;
-    return instrument;
-  },
+  bass_2: scene => new Bass3D(scene, { index: 2 }),
   synth_2: (scene) => {
     const instrument = new Synth3D(scene, { tier: 2, hasStand: false });
     instrument.group.visible = false;

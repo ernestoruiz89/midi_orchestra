@@ -1,3 +1,5 @@
+import { SOLO_VIEWS } from './SoloViews.js';
+import { SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import { woodwindFamily } from '../audio/WoodwindParts.js';
 import { soloFamily } from '../audio/SoloParts.js';
 import { StageShadows } from './StageShadows.js';
@@ -199,6 +201,10 @@ export class SceneManager {
   }
 
   _getLayoutFootprint(family) {
+    if (SOLO_VIEWS[family]) {
+      const [width, depth] = SOLO_VIEWS[family].floor;
+      return { width, depth, priority: width > 1.8 ? 83 : 59 };
+    }
     const footprints = {
       piano: { width: 3.5, depth: 2.1, priority: 95 },
       strings: { width: 4.4, depth: 2.68, priority: 96 },
@@ -207,7 +213,7 @@ export class SceneManager {
       englishHorn: { width: 0.68, depth: 0.72, priority: 57 },
       panFlute: { width: 2.14, depth: 1.06, priority: 56 },
       piccolo: { width: 1.25, depth: 0.60, priority: 56 },
-      bassoon: { width: 0.79, depth: 0.75, priority: 56 },
+      bassoon: { width: 1.02, depth: 0.75, priority: 56 },
       choir: { width: 4.21, depth: 1.82, priority: 96 },
       hammond: { width: 1.43, depth: 1.31, priority: 95 },
       pipeOrgan: { width: 3.75, depth: 2.0, priority: 96 },
@@ -215,9 +221,9 @@ export class SceneManager {
       synth: { width: 1.8, depth: 1.8, priority: 88 },
       xylophone: { width: 1.8, depth: 1.7, priority: 84 },
       vibraphone: { width: 1.96, depth: 1.32, priority: 85 },
-      acousticGuitar: { width: 3.5, depth: 1.8, priority: 74 },
-      guitar: { width: 1.65, depth: 1.3, priority: 72 },
-      bass: { width: 1.7, depth: 1.3, priority: 70 },
+      acousticGuitar: { width: 1.93, depth: 1.1, priority: 74 },
+      guitar: { width: 1.78, depth: 1.1, priority: 72 },
+      bass: { width: 1.18, depth: 1.1, priority: 70 },
       doubleBass: { width: 1.85, depth: 1.45, priority: 82 },
       cello: { width: 1.8, depth: 1.4, priority: 80 },
       flute: { width: 1.85, depth: 1.05, priority: 56 },
@@ -716,14 +722,14 @@ export class SceneManager {
     };
 
     const melodicUnits = remaining.filter(unit => !percussionFamilies.includes(unit.family));
-    const keyboards = melodicUnits.filter(unit => ['piano', 'hammond', 'synth', 'xylophone', 'vibraphone', 'accordion'].includes(unit.family));
-    const strings = melodicUnits.filter(unit => ['violin', 'viola', 'cello', 'doubleBass', 'harp'].includes(unit.family));
+    const keyboards = melodicUnits.filter(unit => ['drum', 'piano'].includes(SOLO_CATALOG[unit.family]?.spot) || ['piano', 'hammond', 'synth', 'xylophone', 'vibraphone', 'accordion'].includes(unit.family));
+    const strings = melodicUnits.filter(unit => SOLO_CATALOG[unit.family]?.spot === 'guitar' || ['violin', 'viola', 'cello', 'doubleBass', 'harp'].includes(unit.family));
     const electricGuitars = melodicUnits.filter(unit => unit.family === 'guitar');
     const acousticGuitars = melodicUnits.filter(unit => unit.family === 'acousticGuitar');
     const banjos = melodicUnits.filter(unit => unit.family === 'banjo');
     const basses = melodicUnits.filter(unit => unit.family === 'bass');
     const guitars = [...electricGuitars, ...acousticGuitars, ...banjos];
-    const winds = melodicUnits.filter(unit => woodwindFamily(unit.family) || ['trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn', 'harmonica', 'recorder'].includes(unit.family));
+    const winds = melodicUnits.filter(unit => woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute' || ['trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn', 'harmonica', 'recorder'].includes(unit.family));
     const auxiliaries = melodicUnits.filter(unit =>
       !keyboards.includes(unit) && !strings.includes(unit) &&
       !guitars.includes(unit) && !basses.includes(unit) && !winds.includes(unit)
@@ -739,13 +745,13 @@ export class SceneManager {
     const electricCascadeOptions = {
       lateralStep: 0,
       depthStep: 0.42,
-      verticalStep: 0.28,
+      verticalStep: 0.51,
       baseY: 0.78
     };
     const acousticCascadeOptions = {
       lateralStep: 0,
       depthStep: 0.42,
-      verticalStep: 0.28,
+      verticalStep: 0.51,
       baseY: 0.9
     };
     // Compare the strongest individual part in each guitar family. Summing a
@@ -771,8 +777,10 @@ export class SceneManager {
         edgeX,
         frontEdge
       });
+      const secondaryOptions = primaryIsAcoustic ? electricCascadeOptions : acousticCascadeOptions;
       const secondaryLayout = this._placeInstrumentCascade(orderedSecondaryGuitars, placements, {
-        ...(primaryIsAcoustic ? electricCascadeOptions : acousticCascadeOptions),
+        ...secondaryOptions,
+        baseY: secondaryOptions.baseY + 0.23,
         align,
         edgeX,
         frontEdge: orderedPrimaryGuitars.length ? primaryLayout.backEdge - 0.2 : frontEdge
@@ -805,7 +813,7 @@ export class SceneManager {
       rowGap: 0.35
     });
 
-    const spreadWinds = winds.filter(unit => woodwindFamily(unit.family)).length > 1;
+    const spreadWinds = winds.filter(unit => woodwindFamily(unit.family) || SOLO_CATALOG[unit.family]?.spot === 'flute').length > 1;
     const placeWinds = (align, edgeX, frontEdge) => spreadWinds
       ? this._placeInstrumentSection(orderedWinds, placements, { align, edgeX, frontEdge, itemGap: 0.3 })
       : this._placeInstrumentCascade(orderedWinds, placements, {
@@ -817,15 +825,40 @@ export class SceneManager {
         this.stage.setRiserVisible(false);
       }
       if (soloRow) {
-        // Keep independent instruments side by side with stable positions
-        // during rests. Leave room for each bow to travel in both directions.
-        const widths = remaining.map(unit => unit.family === 'clarinet' ? 0.64 : unit.width);
-        let edge = -widths.reduce((sum, width) => sum + width, 0) / 2;
-        remaining.forEach((unit, i) => {
-          const x = edge + widths[i] / 2;
-          placements.set(unit.id, { x, z: 0.15, y: this.instrumentHomeTransforms.get(unit.id).y });
-          edge += widths[i];
-        });
+        // Large scores need more than one row. Keep the lower instruments in
+        // front and preserve the positions during rests and camera changes.
+        const players = remaining.map(unit => ({
+          ...unit, width: unit.family === 'clarinet' ? 0.64 : unit.width,
+          y: this.instrumentHomeTransforms.get(unit.id).y
+        }));
+        const width = players.reduce((sum, unit) => sum + unit.width, 0);
+        const wrap = width > 12.8 && players.some(unit => SOLO_VIEWS[unit.family]);
+        if (wrap) {
+          const bounds = new THREE.Box3();
+          for (const unit of players) {
+            const group = this.allInstruments[unit.id].group;
+            unit.height = bounds.setFromObject(group).max.y - group.position.y + unit.y;
+          }
+          players.sort((a,b) => a.height - b.height);
+        }
+        const rows = [{ units: [], width: 0, depth: 0 }];
+        for (const unit of players) {
+          if (wrap && rows.at(-1).width + unit.width > 12.8) rows.push({ units: [], width: 0, depth: 0 });
+          const row = rows.at(-1);
+          row.units.push(unit);
+          row.width += unit.width;
+          row.depth = Math.max(row.depth, unit.depth);
+        }
+        let front = 2.04;
+        for (const row of rows) {
+          let edge = -row.width / 2;
+          const z = wrap ? front - row.depth/2 : 0.15;
+          for (const unit of row.units) {
+            placements.set(unit.id, { x: edge + unit.width/2, z, y: unit.y });
+            edge += unit.width;
+          }
+          front -= row.depth + 0.85;
+        }
       } else if (sections.length) {
         sections.forEach((key, i) => {
           const x = (i - (sections.length - 1) / 2) * 4.78;
@@ -843,10 +876,11 @@ export class SceneManager {
       placePercussion(true);
       const leftEdge = -(drumUnit.width / 2 + 0.55);
       const rightEdge = drumUnit.width / 2 + 0.55;
-      // Position electric bass beside the drum riser with clean clearance for its tripod stand.
+      // Keep the bass clear of the drum riser.
       const bassCornerEdge = -(drumUnit.width / 2 + 0.35);
       const bassLayout = placeBasses('right', bassCornerEdge, 2.0);
-      const keyboardEdge = leftEdge;
+      // Keep the bass headstock clear of the keys in the overhead view.
+      const keyboardEdge = leftEdge - bassLayout.width;
       const keyboardFront = basses.length ? bassLayout.backEdge - 0.2 : 1.65;
 
       const keyboardLayout = this._placeInstrumentSection(keyboards, placements, {
@@ -939,7 +973,8 @@ export class SceneManager {
         ? centerClearance
         : (hasCenterTimpani ? centerClearance : -rightWidth / 2);
       const bassLayout = placeBasses('right', leftEdge, 1.85);
-      const keyboardEdge = leftEdge;
+      // Keep the bass headstock clear of the keys in the overhead view.
+      const keyboardEdge = leftEdge - bassLayout.width;
       const keyboardFront = basses.length ? bassLayout.backEdge - 0.2 : 1.85;
 
       const keyboardLayout = this._placeInstrumentSection(keyboards, placements, {
@@ -1367,7 +1402,7 @@ export class SceneManager {
       recorder: 'flute',
       clap: 'drum'
     };
-    const spotName = spotMap[baseInst] || 'piano';
+    const spotName = SOLO_CATALOG[baseInst]?.spot || spotMap[baseInst] || 'piano';
     this.stage.pulseInstrumentSpotlight(spotName, velocity, duration);
   }
 

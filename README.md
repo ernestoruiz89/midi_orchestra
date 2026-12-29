@@ -19,6 +19,30 @@ The model has 37 aluminum bars from F3 to F6. The display shifts out-of-range no
 
 With Vite running, use `node scripts/verify-vibraphone.mjs` to check strikes, rolls, MIDI routing, playback and camera views.
 
+## Pitched percussion, keyboards, plucked strings and winds
+
+These zero-based General MIDI programs each have a dedicated 3D instrument. Use **MIDI Track Mapping** to reassign a track. When a program is absent or zero, recognizable English and Spanish instrument names can also select a model. Multiple tracks of the same instrument on one channel share a model. Separate channels have independent animations, cameras and mixer controls.
+
+| GM program | Instrument | Animation |
+| --- | --- | --- |
+| 6 | Harpsichord | Reverse-color keyboard and rising jacks |
+| 8 | Celesta | Keys, felt hammers and pedal |
+| 9 | Glockenspiel | 32 metal bars and two mallets |
+| 10 | Music box | Pinned cylinder, gearing, winding key and 30 tines |
+| 12 | Marimba | 61 wooden bars, graduated resonators and four mallets |
+| 77 | Shakuhachi | Five finger holes, breath and bell waves |
+| 79 | Ocarina | Twelve holes including two thumb holes and two subholes |
+| 104 | Sitar | Seven playing strings above sympathetic strings |
+| 106 | Shamisen | Three strings and a moving bachi |
+| 107 | Koto | Thirteen strings with individual bridges |
+| 108 | Kalimba | Seventeen staggered vibrating tines |
+| 109 | Highland bagpipes | Inflating bag, three drones and a fingered chanter |
+| 114 | Steel drums | Two mallets and 29 pitched fields on a concave tenor pan |
+
+The models show representative playing positions. Out-of-range notes and pitches between playable positions use octave shifts or nearby positions for display only. MIDI pitches and channel 10 percussion are unchanged.
+
+Run `node scripts/verify-catalog.mjs` for offline routing and model checks. With Vite running, `node scripts/verify-soloists.mjs` also exercises the live mixer, independent instances, the track selector, and the stage layout with all thirteen models.
+
 ## Pan flute
 
 The Pan Flute (GM program 75, zero-based) uses a curved row of 25 chromatic bamboo pipes. Tracks named Pan Flute, Panpipes, Zampoña or Siku also select it when the MIDI program is unspecified. Choose **Pipe detail** for a close view of the blowing edge.
@@ -37,7 +61,17 @@ The floating B-flat clarinet (program 71, counting from zero) uses a grenadilla 
 
 The concert flute (program 73) has five open-hole keys, a C foot and separate fingerings across three octaves. The air stream crosses the gold lip plate while a note is held. The rings and linked pads pivot on their rods and a wave leaves the foot on each attack. A second flute has its own rose-gold finish, keys and air stream.
 
+The oboe and English horn use double reeds and linked keys, including a half-hole position. The bassoon draws air through the curved bocal and sends waves up from the bell. The piccolo has a short D foot. The soprano recorder (74) shows the thumb vent and both pairs of twin holes. Fingerings use one representative pattern per note. Transposition for English horn and piccolo and octave shifts for out-of-range notes affect only the animation.
+
+The harmonica (22) uses a ten-hole Richter layout in C. Air moves toward a hole on a blow and away on a draw. Each active hole has its own reed and air stream.
+
 With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models, independent releases, routing, cameras and playback alongside the string section.
+
+## Guitars and electric bass
+
+The electric and acoustic guitars have six strings and the electric bass has four. Simultaneous notes are distributed across playable strings, favoring nearby frets and leaving sustained notes in place when possible. The pick crosses the attacked strings and the vibrating length runs from the saddle to the selected fret or nut. When notes must share a string, the most recent one is shown. The audio keeps all notes and their original pitches.
+
+Run `node scripts/verify-soloists.mjs --models` for offline checks of the wind and fretted models. With Vite running, omit `--models` to also check independent tracks, playback, seeking, stopping and desktop and mobile camera framing. Set `TEST_URL` if Vite is running on a different port.
 
 ## Saxophone
 

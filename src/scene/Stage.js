@@ -1,6 +1,10 @@
+import { CATALOG_IDS, SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import * as THREE from 'three';
 import { StageMonitor3D } from './StageMonitor3D.js';
 import { mergeStaticMeshes } from './StaticMeshes.js';
+
+const soloSpots = Object.fromEntries(['piano', 'drum', 'flute', 'guitar'].map(spot =>
+  [spot, CATALOG_IDS.filter(id => SOLO_CATALOG[id].spot === spot)]));
 
 /**
  * Stage builds the concert hall environment: reflective stage floor,
@@ -385,14 +389,14 @@ export class Stage {
 
   updateSpotlightsForActiveInstruments(activeSet, assignedKeys = activeSet) {
     const spotMap = {
-      piano_spot: ['piano', 'hammond', 'pipeOrgan', 'synth'],
+      piano_spot: [...soloSpots.piano, 'piano', 'hammond', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
-      drum_spot: ['drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
-      guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],
+      drum_spot: [...soloSpots.drum, 'drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'timpani', 'clap'],
+      guitar_spot: [...soloSpots.guitar, 'guitar', 'acousticGuitar', 'banjo'],
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin', 'viola'],
       cello_spot: 'cello',
-      flute_spot: ['piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],
+      flute_spot: [...soloSpots.flute, 'piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],
       accordion_spot: ['choir', 'accordion'],
       harp_spot: 'harp',
       harmonica_spot: 'harmonica'
@@ -470,14 +474,14 @@ export class Stage {
 
   updateInstrumentLayout(positionMap) {
     const spotFamilies = {
-      piano_spot: ['piano', 'hammond', 'pipeOrgan', 'synth'],
+      piano_spot: [...soloSpots.piano, 'piano', 'hammond', 'pipeOrgan', 'synth'],
       bass_spot: ['bass', 'doubleBass'],
-      drum_spot: ['drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
-      guitar_spot: ['guitar', 'acousticGuitar', 'banjo'],
+      drum_spot: [...soloSpots.drum, 'drums', 'vibraphone', 'xylophone', 'tubularBells', 'cabasa', 'timbales', 'bongoCongas', 'tambourine', 'jingleBells', 'triangle', 'maracas', 'guiro', 'whistle', 'clap'],
+      guitar_spot: [...soloSpots.guitar, 'guitar', 'acousticGuitar', 'banjo'],
       trumpet_spot: ['brass', 'trumpet', 'trombone', 'tuba', 'sax', 'frenchHorn'],
       violin_spot: ['strings', 'violin', 'viola'],
       cello_spot: ['cello'],
-      flute_spot: ['piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],
+      flute_spot: [...soloSpots.flute, 'piccolo', 'panFlute', 'flute', 'oboe', 'englishHorn', 'clarinet', 'bassoon'],
       accordion_spot: ['choir', 'accordion'],
       harp_spot: ['harp'],
       harmonica_spot: ['harmonica']
