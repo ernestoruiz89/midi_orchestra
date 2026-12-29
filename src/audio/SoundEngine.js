@@ -1221,6 +1221,17 @@ export class SoundEngine {
       }).connect(this.channels[id]);
       return;
     }
+    if (['harp', 'accordion', 'banjo'].includes(family)) {
+      const envelope = {
+        harp: { attack: 0.002, decay: 1.4, sustain: 0.05, release: 0.8 },
+        banjo: { attack: 0.001, decay: 0.31, sustain: 0.04, release: 0.19 },
+        accordion: { attack: 0.04, decay: 0.2, sustain: 0.9, release: 0.25 }
+      }[family];
+      this.synths[id] = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: family === 'accordion' ? 'sawtooth' : 'triangle' }, envelope
+      }).connect(this.channels[id]);
+      return;
+    }
     if (SAXES.includes(family)) {
       this.synths[id] = new Tone.PolySynth(Tone.FMSynth, {
         harmonicity: 2.0,
@@ -1368,23 +1379,13 @@ export class SoundEngine {
       envelope: { attack: 0.04, decay: 0.3, sustain: 0.8, release: 0.35 }
     }).connect(this.channels.clarinet);
 
-    // Harp: Delicate plucked string with warm decay
-    this.synths.harp = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.002, decay: 1.4, sustain: 0.05, release: 0.8 }
-    }).connect(this.channels.harp);
-
     // Harmonica: Warm reed model
     this.synths.harmonica = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'sawtooth' },
       envelope: { attack: 0.05, decay: 0.25, sustain: 0.85, release: 0.3 }
     }).connect(this.channels.harmonica);
 
-    // Accordion: Dual reed organ model
-    this.synths.accordion = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.04, decay: 0.2, sustain: 0.9, release: 0.25 }
-    }).connect(this.channels.accordion);
+    for (const id of ['harp', 'accordion', 'banjo']) this._buildSoloSynth(id);
   }
 
   // Trigger Note-On with full General MIDI Program & Channel routing

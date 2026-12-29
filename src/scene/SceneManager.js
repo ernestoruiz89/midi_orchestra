@@ -115,11 +115,11 @@ export class SceneManager {
     return prepareInstrumentModels(instrumentNames);
   }
 
-  syncAssignedInstruments(instrumentNames) {
+  syncAssignedInstruments(instrumentNames, variants = new Map()) {
     const assigned = new Set(instrumentNames.filter(instrumentFactory));
     const removed = [];
     for (const [key, instrument] of Object.entries(this.allInstruments)) {
-      if (assigned.has(key)) continue;
+      if (assigned.has(key) && instrument.variant === variants.get(key)) continue;
       removed.push(instrument);
       delete this.allInstruments[key];
       this.instrumentDetails.get(key).detachLights();
@@ -130,7 +130,7 @@ export class SceneManager {
     for (const key of assigned) {
       if (this.allInstruments[key]) continue;
       const factory = instrumentFactory(key);
-      const instrument = factory(this.scene);
+      const instrument = factory(this.scene, variants.get(key));
       configureStageLighting(instrument.group, this.shadowDepth);
       instrument.group.userData.instrumentKey = key;
       if (this.isMobilePerformanceMode) {
@@ -502,15 +502,16 @@ export class SceneManager {
    * assigned to the song. It is called on load/reassignment, not while an
    * instrument temporarily disappears during a rest.
    */
-  layoutInstruments(activeInstrumentNames, prominenceByInstrument = {}, animate = true) {
-    this.syncAssignedInstruments(activeInstrumentNames || []);
+  layoutInstruments(activeInstrumentNames, prominenceByInstrument = {}, animate = true, tracks = []) {
+    const variants = new Map(tracks.filter(t => t.variant).map(t => [t.instanceId, t.variant]));
+    this.syncAssignedInstruments(activeInstrumentNames || [], variants);
     const isCowbellPresent = activeInstrumentNames?.includes('cowbell') || false;
     this.updateCowbellVisibility(isCowbellPresent);
     const activeKeys = [...new Set(activeInstrumentNames || [])]
       .filter(key => this.allInstruments[key]);
     const signature = [...activeKeys]
       .sort()
-      .map(key => `${key}:${prominenceByInstrument[key] || 0}`)
+      .map(key => `${key}:${variants.get(key) || ''}:${prominenceByInstrument[key] || 0}`)
       .join('|');
     if (signature === this._instrumentLayoutSignature) return;
     this._instrumentLayoutSignature = signature;

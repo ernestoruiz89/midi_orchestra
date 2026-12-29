@@ -1,3 +1,4 @@
+import { STRING_VARIANTS, stringVariant } from './StringVariants.js';
 import { SAXES, SAX_PROGRAMS, namedSax, legacySaxIds } from './SaxParts.js';
 import { CATALOG_IDS, CATALOG_PROGRAMS, catalogInstrument } from './SoloCatalog.js';
 import * as toneMidi from '@tonejs/midi';
@@ -33,7 +34,7 @@ const ABSOLUTE_CONTROLLERS = new Set([1, 7, 10, 11, 64, 67, 91, 93]);
 const ORGANS = new Set(['pipeOrgan', 'hammond']);
 const SUSTAINED = new Set([...ORGANS, 'choir', 'strings', 'brass', ...WOODWINDS]);
 const ORCHESTRAL_SOLOS = new Set([...BOWED_SOLOS, ...BRASS_SOLOS, ...SAXES]);
-const NAMED_PROGRAMS = new Set([...CATALOG_IDS, 'hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
+const NAMED_PROGRAMS = new Set([...CATALOG_IDS, 'acousticGuitar', 'bass', 'banjo', 'harp', 'accordion', 'hammond', 'choir', 'strings', 'brass', ...WOODWINDS, ...ORCHESTRAL_SOLOS, 'vibraphone']);
 const isBrassSection = name => /\b(?:brass|metales)\b/i.test(name) && !/\b(?:synth\w*|pad|mute\w*)\b/i.test(name);
 const STRINGS_NAME = /\b(?:strings|str(?:ing)?[ .-]*(?:ens(?:emble)?|section)|cuerdas|violines|violins|archi)\b/i;
 const CHOIR_NAME = /\b(?:choir|choral|chorale|chorus voices|voice oohs|voices|vocals?|coro|coros|voz|voces|sopranos?|contraltos?|bar[ií]tonos?|tenores|satb)\b/i;
@@ -355,7 +356,7 @@ export class MidiPlayer {
     const pianoLayout = preset ? (PIANO_LAYOUTS.has(preset.pianoLayout) ? preset.pianoLayout : 'auto') : this.pianoLayout;
     const overrides = preset ? Object.fromEntries(
       Object.entries(preset.instruments || {}).filter(([index, instrument]) =>
-        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || instrument === 'woodwinds' || instrument === 'sax'))
+        /^\d+$/.test(index) && (VALID_3D_INSTRUMENTS.has(instrument) || Object.hasOwn(STRING_VARIANTS, instrument) || instrument === 'woodwinds' || instrument === 'sax'))
     ) : { ...this.trackInstrumentOverrides };
     const events = [];
     const trackInfos = [];
@@ -377,6 +378,7 @@ export class MidiPlayer {
       let override = overrides?.[index];
       // The former manual "sax" option selected the GM tenor sound.
       if (override === 'sax') overrides[index] = override = 'tenorSax';
+      if (Object.hasOwn(STRING_VARIANTS, override)) override = STRING_VARIANTS[override].family;
       const wasSection = override === 'woodwinds';
       if (wasSection) {
         // Migrate saved assignments without changing a known wind timbre.
@@ -417,14 +419,17 @@ export class MidiPlayer {
       if (track.notes.length === 0) return;
 
       const detectedInstrument = override || this._classifyTrackInstrument(track, index, satb);
+      const variant = stringVariant(detectedInstrument, program, track, overrides[index]);
+      const variantProgram = STRING_VARIANTS[variant]?.program;
       const trackInfo = {
+        variant,
         index: index,
         name: track.name || `Pista ${index + 1}`,
         channel,
         instrument: detectedInstrument,
         noteCount: track.notes.length,
         programNumber: override || !Number.isInteger(program) || (program === 0 && NAMED_PROGRAMS.has(detectedInstrument))
-          ? (DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
+          ? (variantProgram ?? DEFAULT_GM_PROGRAMS[detectedInstrument] ?? 0)
           : program
       };
       trackInfos.push(trackInfo);
@@ -663,7 +668,7 @@ export class MidiPlayer {
     // F. Acoustic Guitar (requires explicit acoustic indicator alongside guitar, never standalone 'acoustic'):
     if (
       /\b(acoustic\s*guitar|guitarra\s*ac[uú]stica|nylon\s*guitar|steel\s*guitar|spanish\s*guitar|classical\s*guitar|ac[uú]stic[ao]\s*gtr|ac\.?\s*gtr|guitarra\s*espa[ñn]ola)\b/i.test(trackName) ||
-      (/\b(guitar|guitarra|gtr)\b/i.test(trackName) && /\b(acoustic|ac[uú]stic[ao]|nylon|steel|cl[aá]sic[ao]|folk|spanish|espa[ñn]ol[ao]?)\b/i.test(trackName))
+      (/\b(guitar|guitarra|gtr)\b/i.test(trackName) && /\b(acoustic|ac[uú]stic[ao]|nylon|nailon|steel|acero|cl[aá]sic[ao]|folk|spanish|espa[ñn]ol[ao]?)\b/i.test(trackName))
     ) {
       return 'acousticGuitar';
     }
@@ -962,6 +967,9 @@ export class MidiPlayer {
 
   async setTrackInstrument(trackIndex, newInstrument) {
     if (newInstrument === 'sax') newInstrument = 'tenorSax';
+    const selection = newInstrument;
+    const variant = Object.hasOwn(STRING_VARIANTS, selection) ? selection : undefined;
+    if (variant) newInstrument = STRING_VARIANTS[variant].family;
     if (!VALID_3D_INSTRUMENTS.has(newInstrument)) return;
     const trackInfo = this.trackInfos.find(t => t.index === trackIndex);
     if (trackInfo) {
@@ -996,10 +1004,11 @@ export class MidiPlayer {
       this._trackRequests.delete(trackIndex);
       const oldChannel = trackInfo.channel;
       this.trackInstrumentOverrides ??= {};
-      this.trackInstrumentOverrides[trackIndex] = newInstrument;
+      this.trackInstrumentOverrides[trackIndex] = selection;
+      trackInfo.variant = variant;
       trackInfo.instrument = newInstrument;
       if (DEFAULT_GM_PROGRAMS[newInstrument] !== undefined) {
-        trackInfo.programNumber = DEFAULT_GM_PROGRAMS[newInstrument];
+        trackInfo.programNumber = STRING_VARIANTS[variant]?.program ?? DEFAULT_GM_PROGRAMS[newInstrument];
         trackInfo.channel = newInstrument === 'drums' ? 9 : (trackInfo.channel === 9 ? 0 : trackInfo.channel);
       }
 

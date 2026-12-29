@@ -176,6 +176,9 @@ try {
     [score([0, [54, 83], 9]), ['tambourine', 'jingleBells'], ['Tambourine3D', 'JingleBells3D']],
     [score([0, [36, 54, 80], 9]), ['drums', 'tambourine', 'triangle'], ['DrumKit3D', 'Tambourine3D', 'Triangle3D']],
     [score([40], [25]), ['violin', 'acousticGuitar'], ['Violin3D', 'AcousticGuitar3D']],
+    [score([24], [25], [33], [34, [23]], [35]),
+      ['acousticGuitar', 'acousticGuitar_2', 'bass', 'bass_2', 'bass_3'], ['AcousticGuitar3D', 'Bass3D']],
+    [score([46], [21], [105]), ['harp', 'accordion', 'banjo'], ['Harp3D', 'Accordion3D', 'Banjo3D']],
     [score([12], [104]), ['marimba', 'sitar'], ['Marimba3D', 'Sitar3D']],
     [score([61]), ['brass'], ['BrassSection3D']]
   ]) {

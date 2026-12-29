@@ -14,7 +14,7 @@ function variants(load, name, constructors) {
     return pending;
   }
   return Object.fromEntries(Object.entries(constructors).map(([id, create]) => {
-    const factory = scene => create(Type, scene);
+    const factory = (scene, variant) => create(Type, scene, variant);
     factory.prepare = prepare;
     return [id, factory];
   }));
@@ -76,14 +76,14 @@ export const instrumentFactories = {
     guitar_4: (Guitar3D, scene) => new Guitar3D(scene, { index: 4 }),
   }),
   ...variants(() => import('./AcousticGuitar3D.js'), 'AcousticGuitar3D', {
-    acousticGuitar: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene),
-    acousticGuitar_2: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 2 }),
-    acousticGuitar_3: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 3 }),
-    acousticGuitar_4: (AcousticGuitar3D, scene) => new AcousticGuitar3D(scene, { index: 4 }),
+    acousticGuitar: (AcousticGuitar3D, scene, variant) => new AcousticGuitar3D(scene, { variant }),
+    acousticGuitar_2: (AcousticGuitar3D, scene, variant) => new AcousticGuitar3D(scene, { variant, index: 2 }),
+    acousticGuitar_3: (AcousticGuitar3D, scene, variant) => new AcousticGuitar3D(scene, { variant, index: 3 }),
+    acousticGuitar_4: (AcousticGuitar3D, scene, variant) => new AcousticGuitar3D(scene, { variant, index: 4 }),
   }),
   ...variants(() => import('./Bass3D.js'), 'Bass3D', {
-    bass: (Bass3D, scene) => new Bass3D(scene),
-    bass_2: (Bass3D, scene) => new Bass3D(scene, { index: 2 }),
+    bass: (Bass3D, scene, variant) => new Bass3D(scene, { variant }),
+    bass_2: (Bass3D, scene, variant) => new Bass3D(scene, { variant, index: 2 }),
   }),
   ...variants(() => import('./DoubleBass3D.js'), 'DoubleBass3D', {
     doubleBass: (DoubleBass3D, scene) => new DoubleBass3D(scene),
@@ -145,13 +145,7 @@ export const instrumentFactories = {
   harp: model(() => import('./Harp3D.js'), 'Harp3D'),
   harmonica: model(() => import('./Harmonica3D.js'), 'Harmonica3D'),
   accordion: model(() => import('./Accordion3D.js'), 'Accordion3D'),
-  ...variants(() => import('./Banjo3D.js'), 'Banjo3D', {
-    banjo: (Banjo3D, scene) => {
-      const instrument = new Banjo3D(scene);
-      instrument.group.position.set(2.05, 1.15, 1.25);
-      return instrument;
-    },
-  }),
+  banjo: model(() => import('./Banjo3D.js'), 'Banjo3D'),
   timpani: model(() => import('./Timpani3D.js'), 'Timpani3D'),
   recorder: model(() => import('./Recorder3D.js'), 'Recorder3D'),
   clap: model(() => import('./Clap3D.js'), 'Clap3D'),

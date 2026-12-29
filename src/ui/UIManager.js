@@ -1039,10 +1039,13 @@ export class UIManager {
       { id: 'hammond', label: i18n.t('camera.hammond') },
       { id: 'pipeOrgan', label: i18n.t('camera.pipeOrgan') },
       { id: 'drums', label: isEs ? '🥁 Batería Acústica' : '🥁 Acoustic Drums' },
-      { id: 'bass', label: isEs ? '🎸 Bajo Eléctrico' : '🎸 Electric Bass' },
+      { id: 'bass', label: isEs ? '🎸 Bajo de 4 cuerdas' : '🎸 4-string bass' },
+      { id: 'fiveStringBass', label: isEs ? '🎸 Bajo de 5 cuerdas' : '🎸 5-string bass' },
+      { id: 'fretlessBass', label: isEs ? '🎸 Bajo sin trastes' : '🎸 Fretless bass' },
       { id: 'doubleBass', label: isEs ? '🎻 Contrabajo / Bajo Acústico' : '🎻 Double Bass / Upright Bass' },
       { id: 'guitar', label: isEs ? '🎸 Guitarra Eléctrica' : '🎸 Electric Guitar' },
-      { id: 'acousticGuitar', label: isEs ? '🎼 Guitarra Acústica' : '🎼 Acoustic Guitar' },
+      { id: 'acousticGuitar', label: isEs ? '🎼 Acústica de acero' : '🎼 Steel-string acoustic' },
+      { id: 'nylonGuitar', label: isEs ? '🎼 Española de nailon' : '🎼 Classical nylon guitar' },
       { id: 'banjo', label: isEs ? '🪕 Banjo de 5 Cuerdas' : '🪕 5-String Banjo' },
       { id: 'trumpet', label: isEs ? '🎺 Trompeta / Metales' : '🎺 Trumpet / Brass' },
       { id: 'trombone', label: isEs ? '🎺 Trombón de Varas' : '🎺 Tenor Trombone' },
@@ -1079,7 +1082,7 @@ export class UIManager {
 
       let selectHtml = `<select class="inst-select" data-track-index="${track.index}">`;
       availableInstruments.forEach(inst => {
-        const selected = inst.id === track.instrument ? 'selected' : '';
+        const selected = inst.id === (track.variant ?? track.instrument) ? 'selected' : '';
         selectHtml += `<option value="${inst.id}" ${selected}>${inst.label}</option>`;
       });
       selectHtml += `</select>`;
@@ -1102,7 +1105,7 @@ export class UIManager {
       selectElem.addEventListener('change', async (e) => {
         const newInst = e.target.value;
         if (!await this.midiPlayer.setTrackInstrument(track.index, newInst)) return;
-        const instLabel = i18n.t('instruments.' + newInst) || newInst;
+        const instLabel = availableInstruments.find(inst => inst.id === newInst)?.label || newInst;
         this.showToast(i18n.t('toasts.trackAssigned', track.name, instLabel.toUpperCase()));
       });
 
@@ -1436,7 +1439,7 @@ export class UIManager {
         }
         return scores;
       }, {});
-      this.sceneManager.layoutInstruments(activeList, prominenceByInstrument);
+      this.sceneManager.layoutInstruments(activeList, prominenceByInstrument, true, this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.strings?.setTracks(this.midiPlayer.trackInfos);
       this.sceneManager.allInstruments.brass?.setTracks(this.midiPlayer.trackInfos);
       for (const id of activeList) {

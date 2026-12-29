@@ -69,9 +69,19 @@ With Vite running, use `node scripts/verify-woodwinds.mjs` to check solo models,
 
 ## Guitars and electric bass
 
-The electric and acoustic guitars have six strings and the electric bass has four. Simultaneous notes are distributed across playable strings, favoring nearby frets and leaving sustained notes in place when possible. The pick crosses the attacked strings and the vibrating length runs from the saddle to the selected fret or nut. When notes must share a string, the most recent one is shown. The audio keeps all notes and their original pitches.
+The electric and acoustic guitars have six strings. The electric bass comes in four- and five-string fretted versions and a four-string fretless version. Simultaneous notes are distributed across playable strings, favoring nearby positions and leaving sustained notes in place when possible. The pick crosses the attacked strings and the vibrating length runs from the saddle to the stopping point or nut. When notes must share a string, the most recent one is shown. The audio keeps all notes and their original pitches.
 
 Run `node scripts/verify-soloists.mjs --models` for offline checks of the wind and fretted models. With Vite running, omit `--models` to also check independent tracks, playback, seeking, stopping and desktop and mobile camera framing. Set `TEST_URL` if Vite is running on a different port.
+
+## Plucked instruments and accordion
+
+The harp has 47 strings. From the player's seat, the pedals follow the curved base in two groups, D C B on the left and E F G A on the right. Each lever travels through a stepped slot with flat at the top, natural in the middle and sharp at the bottom. The animation infers accidentals from the notes, keeps the last pedal settings between attacks and favours an alternate spelling when a neighbouring string is busy.
+
+The accordion has 41 treble keys, a 120-button bass board and continuous folding bellows. The banjo has a short high G string starting at fret five and a vibrating head.
+
+Track assignments distinguish the classical nylon guitar (GM 24), steel-string acoustic (25) and fretless bass (35). These program numbers are zero-based. Other electric bass programs keep their original sound. They show a five-string bass when the track name specifies five strings or the track uses notes 23–27 below the low E. An explicit four-string name takes priority over the range heuristic. Select any variant in the track editor to override the automatic choice for that file.
+
+Run `node scripts/verify-plucked.mjs` with Vite running to check the models, assignments, saved choices, playback and framing. Use `--models` for the geometry and animation checks alone.
 
 ## Saxophone
 

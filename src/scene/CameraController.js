@@ -35,9 +35,6 @@ export class CameraController {
       drums: { pos: new THREE.Vector3(0.00, 2.30, 4.05), target: new THREE.Vector3(0.00, 0.95, 0.20) },
       drums_overhead: { pos: new THREE.Vector3(0.00, 3.40, 1.35), target: new THREE.Vector3(0.00, 0.85, 0.20) },
       drums_side: { pos: new THREE.Vector3(-2.45, 1.65, 2.15), target: new THREE.Vector3(0.00, 0.95, 0.20) },
-      banjo: { pos: new THREE.Vector3(2.10, 1.45, 3.85), target: new THREE.Vector3(2.05, 1.15, 1.25) },
-      banjo_neck: { pos: new THREE.Vector3(2.35, 1.45, 2.75), target: new THREE.Vector3(2.15, 1.25, 1.25) },
-      banjo_closeup: { pos: new THREE.Vector3(1.75, 1.30, 2.65), target: new THREE.Vector3(1.95, 1.15, 1.25) },
       xylophone: { pos: new THREE.Vector3(-3.00, 1.58, 2.10), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
       xylophone_topdown: { pos: new THREE.Vector3(-3.37, 2.25, 0.70), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
       xylophone_closeup: { pos: new THREE.Vector3(-3.23, 1.10, 1.15), target: new THREE.Vector3(-3.54, 0.76, 0.38) },
@@ -68,10 +65,6 @@ export class CameraController {
       synth: { pos: new THREE.Vector3(-3.00, 1.75, 3.15), target: new THREE.Vector3(-3.54, 1.00, 2.00) },
       synth_topdown: { pos: new THREE.Vector3(-3.37, 2.40, 2.38), target: new THREE.Vector3(-3.54, 1.00, 2.00) },
       synth_closeup: { pos: new THREE.Vector3(-3.23, 1.35, 2.75), target: new THREE.Vector3(-3.54, 1.00, 2.00) },
-      harp: { pos: new THREE.Vector3(-0.90, 1.25, 0.10), target: new THREE.Vector3(-4.20, 0.95, -0.82) },
-      harp_closeup: { pos: new THREE.Vector3(-2.00, 1.20, -0.05), target: new THREE.Vector3(-4.20, 0.95, -0.82) },
-      accordion: { pos: new THREE.Vector3(-1.70, 1.25, 3.10), target: new THREE.Vector3(-1.75, 1.15, 1.95) },
-      accordion_closeup: { pos: new THREE.Vector3(-1.70, 1.18, 2.70), target: new THREE.Vector3(-1.75, 1.15, 1.95) },
       stage_wing_left: { pos: new THREE.Vector3(-6.2, 3.4, 6.2), target: new THREE.Vector3(0.6, 1.25, -0.4) },
       stage_wing_right: { pos: new THREE.Vector3(6.2, 3.4, 6.2), target: new THREE.Vector3(-0.6, 1.25, -0.4) },
       conductor: { pos: new THREE.Vector3(0, 1.8, 5.8), target: new THREE.Vector3(0, 1.8, 0) }
@@ -187,7 +180,7 @@ export class CameraController {
     if (soloRow || detailFrame || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
       const [width, height] = soloRow || detailFrame || SOLO_VIEWS[solo]?.frame || {
         oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
-        guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96],
+        guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96], banjo: [1.78, 1.04],
         recorder: [0.86, 1.36], harmonica: [1.44, 0.75],
         piccolo: [1.49, 0.665], flute: [2.08, 0.72], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
         violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
@@ -601,22 +594,6 @@ export class CameraController {
       return;
     }
 
-    if (name.startsWith('banjo')) {
-      this.presets[name] = {
-        pos: localToWorld(0.16, 0.25, 2.60),
-        target: localToWorld(0.16, 0.10, 0.0)
-      };
-      this.presets[`${name}_neck`] = {
-        pos: localToWorld(0.44, 0.25, 1.65),
-        target: localToWorld(0.30, 0.15, 0.0)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(-0.10, 0.18, 1.60),
-        target: localToWorld(-0.05, 0.08, 0.0)
-      };
-      return;
-    }
-
     if (BRASS_SOLOS.includes(soloFamily(name))) {
       this._brassSoloPresets(name, localToWorld);
       return;
@@ -658,32 +635,6 @@ export class CameraController {
       this.presets[`${name}_closeup`] = {
         pos: localToWorld(xOff * 0.6, 0.06, 0.45),
         target: localToWorld(0.0, 0.0, 0.0)
-      };
-      return;
-    }
-
-    if (name.startsWith('harp')) {
-      // Authentic midis2jam2 perspective: pillar on left, sweeping soundboard to right, 47 strings
-      this.presets[name] = {
-        pos: localToWorld(3.30, 1.25, 0.50),
-        target: localToWorld(0.0, 0.95, -0.42)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(2.20, 1.20, 0.35),
-        target: localToWorld(0.0, 0.95, -0.42)
-      };
-      return;
-    }
-
-    if (name.startsWith('accordion')) {
-      // 3/4 front framing showing keyboard keys, registers, and the arching bellows
-      this.presets[name] = {
-        pos: localToWorld(0.15, 0.22, 1.10),
-        target: localToWorld(-0.02, 0.0, 0.02)
-      };
-      this.presets[`${name}_closeup`] = {
-        pos: localToWorld(0.18, 0.12, 0.72),
-        target: localToWorld(0.02, 0.0, 0.05)
       };
       return;
     }

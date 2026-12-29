@@ -10,7 +10,7 @@ const sides = 6;
 
 // A chord is fretted as a unit. For each possible hand position, score a
 // non-crossing assignment from low to high while keeping held strings free.
-function voiceChord(notes, occupied, { tuning, frets }) {
+function voiceChord(notes, occupied, { tuning, frets, starts }) {
   const ordered = [...notes].sort((a,b) => a.value - b.value);
   let best = Infinity;
   for (let hand = 1; hand < frets.length; hand++) {
@@ -24,8 +24,8 @@ function voiceChord(notes, occupied, { tuning, frets }) {
       }
       for (let i = first; i <= tuning.length - (ordered.length - j); i++) {
         const fret = ordered[j].value - tuning[i];
-        if (fret < 0 || fret >= frets.length) continue;
-        const distance = fret === 0 ? 0 : Math.abs(fret - hand);
+        if (fret < 0 || fret + starts[i] >= frets.length) continue;
+        const distance = fret === 0 ? 0 : Math.abs(fret + starts[i] - hand);
         chosen[j] = i;
         walk(j + 1, i + 1, cost + (occupied.has(i) ? 5000 : 0) + distance ** 2 + 0.23 * fret);
       }
@@ -41,7 +41,7 @@ function voiceChord(notes, occupied, { tuning, frets }) {
       tuning.forEach((open, i) => {
         const fret = n.value - open;
         const cost = fret + (busy.has(i) ? 100 : 0);
-        if (fret >= 0 && fret < frets.length && cost < score) {
+        if (fret >= 0 && fret + starts[i] < frets.length && cost < score) {
           score = cost;
           n.string = i;
         }
@@ -52,15 +52,18 @@ function voiceChord(notes, occupied, { tuning, frets }) {
 }
 
 function wire(root, layout, i) {
-  const { bass, acoustic, scale, stringX } = layout;
-  const radius = (bass ? 1.67 : 1.21) - 0.106 * i;
+  const { bass, acoustic, nylon, banjo, frets, starts, stringX } = layout;
+  const scale = frets[starts[i]];
+  const radius = banjo ? (i === 4 ? 0.61 : 0.98 - 0.115 * i)
+    : bass ? (layout.five ? 1.92 : 1.72) - 0.2 * i : nylon && i >= 3 ? 0.95 : 1.21 - 0.106 * i;
   const geo = new THREE.CylinderGeometry(radius, radius, scale, sides, divisions, true).translate(0, scale/2, 16);
   const pos = geo.attributes.position;
   pos.setUsage(THREE.DynamicDrawUsage);
   for (let j = 0; j < pos.count; j++) pos.setX(j, pos.getX(j) + stringX(i, pos.getY(j)));
   const rest = pos.array.slice();
-  const base = acoustic && i < 3 ? copper : silver;
-  const material = polished(0xffffff);
+  const plainNylon = nylon && i >= 3;
+  const base = plainNylon ? new THREE.Color(0xfff2ca) : acoustic && !nylon && i < 3 ? copper : silver;
+  const material = plainNylon ? new THREE.MeshStandardMaterial({ roughness: 0.34 }) : polished(0xffffff);
   material.color.copy(base);
   const mesh = new THREE.Mesh(geo, material);
   mesh.frustumCulled = false;
@@ -86,20 +89,21 @@ function resetString(s) {
 }
 
 export class Fretted3D {
-  constructor(scene, kind, buildBody, { index = 1 } = {}) {
+  constructor(scene, kind, buildBody, { index = 1, variant } = {}) {
     this.kind = kind;
     this.index = index;
-    this.layout = fretLayout(kind);
+    this.variant = variant;
+    this.layout = fretLayout(kind, variant);
     const { bass, acoustic, tuning, scale } = this.layout;
     this.stringTuningMidi = tuning;
     this.group = new THREE.Group();
     this.group.name = kind;
     this.group.position.y = bass ? 1.23 : 1.32;
     this.root = new THREE.Group();
-    const model = new THREE.Group();
-    const unit = bass ? 0.00149 : acoustic ? 0.00161 : 0.00156;
+    const model = this.model = new THREE.Group();
+    const unit = this.layout.banjo ? 0.00158 : bass ? 0.00149 : acoustic ? 0.00161 : 0.00156;
     model.scale.setScalar(unit);
-    model.position.y = -(bass ? 490 : 332) * unit;
+    model.position.y = -(bass ? 490 : this.layout.banjo ? 374 : 332) * unit;
     this.root.add(model);
     this.group.add(this.root);
     scene.add(this.group);
@@ -130,7 +134,7 @@ export class Fretted3D {
     const { tuning, frets, stringX } = this.layout;
     let value = pitch;
     while (value < tuning[0]) value += 12;
-    while (value > tuning.at(-1) + frets.length - 1) value -= 12;
+    while (value > tuning.at(-1) + frets.length - 1 - this.layout.starts.at(-1)) value -= 12;
     const newNote = { pitch, value, velocity, track, time, end: time + duration };
     this.notes.push(newNote);
     const chord = this.notes.filter(n => n.time === time).slice(-tuning.length);
@@ -143,7 +147,7 @@ export class Fretted3D {
       if (!note && s.note && chord.includes(s.note)) resetString(s);
       s.note = note;
       if (note) {
-        s.fret = note.value - tuning[i];
+        s.fret = note.value - tuning[i] + this.layout.starts[i];
         s.age = 0;
         s.energy = note.velocity;
       }
@@ -166,7 +170,7 @@ export class Fretted3D {
     if (s.note !== note) return;
     s.note = this.notes.findLast(n => n.string === note.string) ?? null;
     if (s.note) {
-      s.fret = s.note.value - this.layout.tuning[note.string];
+      s.fret = s.note.value - this.layout.tuning[note.string] + this.layout.starts[note.string];
       s.energy = s.note.velocity;
     }
   }
@@ -183,7 +187,8 @@ export class Fretted3D {
       if (s.energy < 0.002 && !s.note) s.energy = 0;
       energy = Math.max(energy, s.energy);
       const length = frets[s.fret];
-      const y = s.fret ? length + 0.42*(frets[s.fret-1]-length) : length - 2;
+      const y = this.layout.fretless ? length : s.fret > this.layout.starts[i]
+        ? length + 0.42*(frets[s.fret-1]-length) : length - 2;
       s.stop.visible = s.energy > 0;
       s.stop.position.set(stringX(i,y), y, 18);
       s.glow.opacity = Math.min(1, s.energy * 2.25);

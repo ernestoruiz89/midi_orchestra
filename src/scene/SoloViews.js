@@ -1,6 +1,10 @@
 // All positions relative to the instrument's stage anchor. The frame includes
 // the playing envelope (mallets, plectra and breath), not just the static mesh.
 export const SOLO_VIEWS = {
+  harp: { frame:[1.76,2.38], floor:[1.78,1.14], eye:[0.22,1.29,2.94], aim:[0,1,0],
+    detail:[0.58,1.23,1.42], focus:[-0.04,1.03,0] },
+  accordion: { frame:[1.73,1.02], floor:[1.72,1.03], eye:[0.09,0.16,1.53], aim:[0,-0.05,0.04],
+    detail:[0.26,0.13,0.93], focus:[-0.12,-0.02,0.13] },
   sopranoSax: { frame:[0.78,1.36], floor:[0.78,0.74], eye:[-0.10,0.25,1.65], aim:[0,0.022,0],
     detail:[0.16,0.16,0.70], focus:[0,0.012,0.012] },
   altoSax: { frame:[1.04,1.48], floor:[1.12,0.94], eye:[-0.10,0.42,1.86], aim:[0,0.038,0.015],
