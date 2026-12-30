@@ -2,6 +2,7 @@ import { SAXES } from '../audio/SaxParts.js';
 import { CATALOG_IDS, SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import * as THREE from 'three';
 import { StageMonitor3D } from './StageMonitor3D.js';
+import { REAR_POSTS } from './StageLayout.js';
 import { mergeStaticMeshes } from './StaticMeshes.js';
 
 const soloSpots = Object.fromEntries(['piano', 'drum', 'flute', 'guitar'].map(spot =>
@@ -178,7 +179,7 @@ export class Stage {
     trussGroup.add(backBeam);
 
     // 4 Vertical Truss Pillars
-    [[-8.5, 3.5], [8.5, 3.5], [-8.5, -4.5], [8.5, -4.5]].forEach(([px, pz]) => {
+    [[-8.5, 3.5], [8.5, 3.5], ...REAR_POSTS].forEach(([px, pz]) => {
       const pillar = this._createTrussPillar(6.5);
       pillar.position.set(px, 3.25, pz);
       trussGroup.add(pillar);

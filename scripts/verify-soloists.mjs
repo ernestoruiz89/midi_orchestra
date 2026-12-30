@@ -66,6 +66,8 @@ for (const kind of ['oboe', 'recorder', 'bassoon', 'englishHorn', 'piccolo']) {
 
 const harp = make('harmonica');
 assert.equal(harp.holes.length, 10);
+const harmonicaWidth = new THREE.Box3().setFromObject(harp.group,true).getSize(new THREE.Vector3()).x;
+assert.ok(harmonicaWidth > 0.55 && harmonicaWidth < 0.7, 'Harmonica stage width');
 for (const pitch of [60, 64, 67]) harp.onNoteOn(pitch, 0.8, 0, 0, 4);
 step(harp, 4);
 assert.deepEqual(harp.holes.map(h => h.note?.pitch).slice(0,2), [60,67]);
@@ -173,18 +175,22 @@ if (!process.argv.includes('--models')) {
       }, kind), [false, true, true, kind + '_2', false, 0], kind);
     }
 
+    const views = [...Object.entries(models), ['harmonica', models.harmonica, 'harmonica_closeup']];
     for (const [width,height] of [[1280,720],[390,844]]) {
       await page.setViewport({ width, height });
       await page.waitForFunction(() => Math.abs(app.sceneManager.camera.aspect - innerWidth/innerHeight) < 0.01);
-      for (const [kind,[program,pitch]] of Object.entries(models)) {
-        const stats = await page.evaluate(async ([kind, program, pitch]) => {
+      for (const [kind,[program,pitch],preset = 'overview'] of views) {
+        const stats = await page.evaluate(async ([kind, program, pitch, preset]) => {
           const { midiPlayer: p, sceneManager: s } = app;
           await p._processTracks({ tracks: [{ channel: 0, instrument: { number: program },
             notes: [{ midi: pitch, time: 0, duration: 4, velocity: 0.9 }] }] });
           p._emitVisibleInstruments(0, true);
-          s.cameraController.setPreset('overview', 0);
+          s.cameraController.setPreset(preset, 0);
           const model = s.allInstruments[kind];
           model.onNoteOn(pitch, 0.9, 0, 0, 4);
+          if (kind === 'harmonica') {
+            for (const end of [60,96]) model.onNoteOn(end, 0.9, 0, 0, 4);
+          }
           for (let i = 0; i < 16; i++) model.update(1/60);
           s.renderer.render(s.scene, s.camera);
           const point = model.group.position.clone();
@@ -200,10 +206,10 @@ if (!process.argv.includes('--models')) {
           });
           model.reset();
           return [Object.keys(s.allInstruments), x, y, s.renderer.getContext().getError()];
-        }, [kind, program, pitch]);
+        }, [kind, program, pitch, preset]);
         assert.deepEqual(stats[0], [kind]);
         assert.ok(stats[1] > 0.05 && stats[1] < 0.99 && stats[2] > 0.05 && stats[2] < 0.73,
-          [kind, width, ...stats].join(' '));
+          [kind, preset, width, ...stats].join(' '));
         assert.equal(stats[3], 0);
       }
     }

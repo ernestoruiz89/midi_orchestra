@@ -111,6 +111,7 @@ export class CameraController {
     const sourcePreset = this.presets[name];
     if (!sourcePreset) return;
     const preset = this._framePresetForViewport(name, sourcePreset);
+    this.controls.maxDistance = Math.max(25, preset.pos.distanceTo(preset.target));
 
     this.currentPreset = name;
     if (this.onPresetChange) this.onPresetChange(name);
@@ -170,18 +171,35 @@ export class CameraController {
   _framePresetForViewport(name, preset) {
     const pos = preset.pos.clone();
     const target = preset.target.clone();
+    if (name === 'overview' && this.bandBounds) {
+      // Fit the entire band along the same sight line after a resize. A
+      // front corner is closer to the lens than the centre of the stage.
+      const { min, max } = this.bandBounds;
+      const ray = pos.sub(target).normalize();
+      const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const clearHeight = Math.max(0.5, 1 - 265 / this.domElement.clientHeight);
+      const widthDistance = (max.x - min.x) / (2 * tanV * this.viewportAspect * 0.94);
+      let distance = 8.5;
+      for (const y of [min.y - target.y, max.y - target.y]) {
+        for (const z of [min.z - target.z, max.z - target.z]) {
+          const heightDistance = Math.abs(y * ray.z - z * ray.y) / (tanV * clearHeight);
+          distance = Math.max(distance, y * ray.y + z * ray.z + Math.max(widthDistance, heightDistance));
+        }
+      }
+      return { pos: ray.multiplyScalar(distance).add(target), target };
+    }
     // The lens sits between the rails. Pulling back would put it inside the case.
     if (name === 'vibraphone_low') return { pos, target };
-    const sections = name === 'overview' && this.sectionCount > 1;
     const vibes = name.startsWith('vibraphone') || (name === 'overview' && this.soloVibraphone);
     const solo = soloFamily(name === 'overview' ? this.soloInstrument : name);
     const soloRow = name === 'overview' && this.soloRow;
-    const detailFrame = name.endsWith('_closeup') && SOLO_VIEWS[solo]?.detailFrame;
+    const detailFrame = name.endsWith('_closeup') &&
+      (solo === 'harmonica' ? [0.86, 0.34] : SOLO_VIEWS[solo]?.detailFrame);
     if (soloRow || detailFrame || (solo && !/_(?:closeup|bell|rear|neck)$/.test(name))) {
       const [width, height] = soloRow || detailFrame || SOLO_VIEWS[solo]?.frame || {
         oboe: [1.00, 1.74], englishHorn: [1.08, 1.79], bassoon: [1.24, 2.16],
         guitar: [1.92, 1.03], acousticGuitar: [2.04, 1.06], bass: [1.24, 1.96], banjo: [1.78, 1.04],
-        recorder: [0.86, 1.36], harmonica: [1.44, 0.75],
+        recorder: [0.86, 1.36], harmonica: [1.08, 0.56],
         piccolo: [1.49, 0.665], flute: [2.08, 0.72], clarinet: [1.10, 1.58], panFlute: [2.24, 1.12],
         violin: [2.08, 1.15], viola: [2.08, 1.26], cello: [2.08, 2.36], doubleBass: [2.1, 3.2],
         trumpet: [1.46, 0.64], trombone: [2.45, 0.98], tuba: [1.05, 1.59], frenchHorn: [1.46, 0.96]
@@ -194,14 +212,14 @@ export class CameraController {
       return { pos, target };
     }
     if (vibes || name.startsWith('strings') || name.startsWith('brass') ||
-        (name === 'overview' && this.soloOrchestra) || sections) {
+        (name === 'overview' && this.soloOrchestra)) {
       const [width, height] = ({
         vibraphone_overhead: [1.87, 1.03], vibraphone_closeup: [0.81, 0.46],
         brass_closeup: [1.13, 0.55], brass_side: [1.86, 0.68], brass_sweep: [1.11, 0.78],
         brass_low: [1.10, 1.47], brass_neck: [0.36, 0.275],
         strings_closeup: [1.72, 0.74], strings_side: [1.91, 0.87],
         strings_low: [1.32, 1.39], strings_neck: [0.42, 0.29]
-      })[name] || (vibes ? [2.02, 1.32] : sections ? [4.78 * this.sectionCount + 0.8, 3.5] : [5.32, 3.25]);
+      })[name] || (vibes ? [2.02, 1.32] : [5.32, 3.25]);
       const fov = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const clearHeight = Math.max(0.5, 1 - 258 / this.domElement.clientHeight);
       const distance = Math.max(width / (fov * this.viewportAspect), height / (fov * clearHeight));
@@ -314,8 +332,8 @@ export class CameraController {
       return;
     }
     if (kind === 'harmonica') {
-      this.presets[name] = { pos: local(-0.115, 0.32, 1.05), target: local(0, 0.04, 0) };
-      this.presets[name + '_closeup'] = { pos: local(0.47, 0.19, 0.51), target: local(0.04, 0.055, 0.088) };
+      this.presets[name] = { pos: local(-0.086, 0.24, 0.79), target: local(0, 0.02, 0) };
+      this.presets[name + '_closeup'] = { pos: local(0.28, 0.19, 0.56), target: local(0.046, 0.003, 0.045) };
       return;
     }
     if (kind === 'piccolo') {
@@ -713,6 +731,7 @@ export class CameraController {
     const rowHeight = catalogRow ? Math.max(1.9, size.y + 0.4) : hasBass ? 3.12 : activeKeys.includes('cello') ? 2.54 : 2.18;
     this.soloRow = activeKeys.length > 1 && activeKeys.every(soloFamily)
       ? [size.x + sideClearance, rowHeight] : null;
+    this.bandBounds = activeKeys.length > 1 && !this.soloRow ? bounds.clone() : null;
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
     const widthDistance = size.x / (2 * Math.tan(horizontalFov / 2));
@@ -720,8 +739,13 @@ export class CameraController {
     const distance = THREE.MathUtils.clamp(widthDistance + depthAllowance + 2.2, 8.5, 15.5);
     const focusY = THREE.MathUtils.clamp(center.y, 1.05, 1.55);
 
+    // Raise the sight line for deep arrangements to separate the rear row
+    // from the players in front while staying below the lighting truss.
+    const height = this.bandBounds
+      ? focusY + distance * THREE.MathUtils.clamp(size.z * 0.065, 0.32, 0.46)
+      : 4.7 + Math.min(1.4, size.z * 0.16);
     this.presets.overview = {
-      pos: new THREE.Vector3(center.x, 4.7 + Math.min(1.4, size.z * 0.16), center.z + distance),
+      pos: new THREE.Vector3(center.x, height, center.z + distance),
       target: new THREE.Vector3(center.x, focusY, center.z)
     };
     if (this.sectionCount > 1) {

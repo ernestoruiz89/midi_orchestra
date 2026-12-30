@@ -2,12 +2,13 @@ import { SAXES } from '../audio/SaxParts.js';
 import { SOLO_VIEWS } from './SoloViews.js';
 import { SOLO_CATALOG } from '../audio/SoloCatalog.js';
 import { woodwindFamily } from '../audio/WoodwindParts.js';
-import { soloFamily } from '../audio/SoloParts.js';
+import { BOWED_SOLOS, soloFamily } from '../audio/SoloParts.js';
 import { StageShadows } from './StageShadows.js';
 import { configureStageLighting } from './StageLighting.js';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { Stage } from './Stage.js';
+import { clearPath, fitStageLayout, INSTRUMENT_GAP } from './StageLayout.js';
 import { instrumentFactory, prepareInstrumentModels } from './InstrumentFactory.js';
 import { InstrumentDetail, releaseInstruments } from './InstrumentDetail.js';
 import { CameraController } from './CameraController.js';
@@ -33,7 +34,11 @@ export class SceneManager {
     // Core Three.js components
     this.scene = new THREE.Scene();
     // Three has already updated the world matrices when this hook runs.
-    this.scene.onBeforeRender = () => this._updateInstrumentDetail();
+    this.scene.onBeforeRender = () => {
+      // Keep the same stage contrast when a narrow viewport forces a wide shot back.
+      this.scene.fog.density = 0.035 * Math.min(1, 16 / this.cameraController.controls.getDistance());
+      this._updateInstrumentDetail();
+    };
     this.scene.background = new THREE.Color(0x060608);
     this.scene.fog = new THREE.FogExp2(0x060608, 0.035);
 
@@ -197,13 +202,6 @@ export class SceneManager {
     }
   }
 
-  getStageFloorElevation(x, z) {
-    // Dynamic boundaries provided by stage drum riser platform:
-    const b = (this.stage && this.stage.riserBounds) || { minX: -2.40, maxX: 2.40, minZ: -2.35, maxZ: 1.45 };
-    const onRiser = x >= b.minX - 0.05 && x <= b.maxX + 0.05 && z >= b.minZ - 0.05 && z <= b.maxZ + 0.05;
-    return onRiser ? 0.20 : 0.0;
-  }
-
   _getLayoutFootprint(family) {
     if (SOLO_VIEWS[family]) {
       const [width, depth] = SOLO_VIEWS[family].floor;
@@ -249,7 +247,7 @@ export class SceneManager {
       timbales: { width: 1.4, depth: 1.1, priority: 64 },
       harp: { width: 2.1, depth: 1.8, priority: 85 },
       accordion: { width: 1.6, depth: 1.4, priority: 70 },
-      harmonica: { width: 1.3, depth: 1.1, priority: 52 },
+      harmonica: { width: 0.86, depth: 0.68, priority: 52 },
       banjo: { width: 1.65, depth: 1.3, priority: 73 },
       timpani: { width: 3.5, depth: 1.9, priority: 66 },
       tubularBells: { width: 1.4, depth: 1.0, priority: 63 },
@@ -382,121 +380,6 @@ export class SceneManager {
     };
   }
 
-  _resolveInstrumentCollisions(units, placements) {
-    const placedUnits = units.filter(unit => placements.has(unit.id));
-    const iterations = 8;
-
-    for (let iter = 0; iter < iterations; iter++) {
-      let hadCollision = false;
-
-      for (let i = 0; i < placedUnits.length; i++) {
-        for (let j = i + 1; j < placedUnits.length; j++) {
-          const uA = placedUnits[i];
-          const uB = placedUnits[j];
-          const pA = placements.get(uA.id);
-          const pB = placements.get(uB.id);
-
-          // Skip floating auxiliary percussion (they float in open air at y >= 0.80)
-          if ((pA.y || 0) >= 0.80 || (pB.y || 0) >= 0.80) continue;
-
-          // Don't move the drum kit - it is the fixed anchor on the tarima
-          const isAnchorA = uA.family === 'drums';
-          const isAnchorB = uB.family === 'drums';
-
-          const margin = 0.25;
-          const halfWA = uA.width * 0.5 + margin;
-          const halfDA = uA.depth * 0.5 + margin;
-          const halfWB = uB.width * 0.5 + margin;
-          const halfDB = uB.depth * 0.5 + margin;
-
-          const dx = pB.x - pA.x;
-          const dz = pB.z - pA.z;
-          const overlapX = (halfWA + halfWB) - Math.abs(dx);
-          const overlapZ = (halfDA + halfDB) - Math.abs(dz);
-
-          if (overlapX > 0 && overlapZ > 0) {
-            hadCollision = true;
-
-            // Separate along the axis of minimum penetration
-            if (overlapZ <= overlapX) {
-              const pushZ = overlapZ + 0.05;
-              if (isAnchorA) {
-                pB.z += dz >= 0 ? pushZ : -pushZ;
-              } else if (isAnchorB) {
-                pA.z += dz >= 0 ? -pushZ : pushZ;
-              } else {
-                const halfPush = pushZ * 0.5;
-                if (dz >= 0) {
-                  pB.z += halfPush;
-                  pA.z -= halfPush;
-                } else {
-                  pB.z -= halfPush;
-                  pA.z += halfPush;
-                }
-              }
-            } else {
-              const pushX = overlapX + 0.05;
-              if (isAnchorA) {
-                pB.x += dx >= 0 ? pushX : -pushX;
-              } else if (isAnchorB) {
-                pA.x += dx >= 0 ? -pushX : pushX;
-              } else {
-                const halfPush = pushX * 0.5;
-                if (dx >= 0) {
-                  pB.x += halfPush;
-                  pA.x -= halfPush;
-                } else {
-                  pB.x -= halfPush;
-                  pA.x += halfPush;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (!hadCollision) break;
-    }
-  }
-
-  _constrainPlacementsToStage(units, placements) {
-    // Keep a margin inside the 20 x 12 stage deck. The front limit also keeps
-    // every performer behind the floor monitors at z = 2.4.
-    const limits = { left: -9.35, right: 9.35, back: -5.55, front: 2.20 };
-
-    units.forEach((unit) => {
-      const placement = placements.get(unit.id);
-      if (!placement) return;
-
-      let minOffsetX = -unit.width / 2;
-      let maxOffsetX = unit.width / 2;
-      let minOffsetZ = -unit.depth / 2;
-      let maxOffsetZ = unit.depth / 2;
-
-      unit.keys.forEach((key) => {
-        const group = this.allInstruments[key].group;
-        group.updateWorldMatrix(true, true);
-        const box = new THREE.Box3().setFromObject(group);
-        minOffsetX = Math.min(minOffsetX, box.min.x - group.position.x);
-        maxOffsetX = Math.max(maxOffsetX, box.max.x - group.position.x);
-        minOffsetZ = Math.min(minOffsetZ, box.min.z - group.position.z);
-        maxOffsetZ = Math.max(maxOffsetZ, box.max.z - group.position.z);
-      });
-
-      const minAllowedX = limits.left - minOffsetX;
-      const maxAllowedX = limits.right - maxOffsetX;
-      const minAllowedZ = limits.back - minOffsetZ;
-      const maxAllowedZ = limits.front - maxOffsetZ;
-
-      placement.x = minAllowedX <= maxAllowedX
-        ? THREE.MathUtils.clamp(placement.x, minAllowedX, maxAllowedX)
-        : (minAllowedX + maxAllowedX) / 2;
-      placement.z = minAllowedZ <= maxAllowedZ
-        ? THREE.MathUtils.clamp(placement.z, minAllowedZ, maxAllowedZ)
-        : (minAllowedZ + maxAllowedZ) / 2;
-    });
-  }
-
   /**
    * Calculate a compact, collision-aware stage arrangement for the instruments
    * assigned to the song. It is called on load/reassignment, not while an
@@ -564,7 +447,7 @@ export class SceneManager {
           placements.set(unit.id, {
             x: -1.55 - idx * 0.30,
             z: -1.15 - idx * 0.25,
-            y: 0.20
+            grounded: true
           });
         });
 
@@ -573,7 +456,7 @@ export class SceneManager {
           placements.set(unit.id, {
             x: 1.55 + idx * 0.30,
             z: -1.15 - idx * 0.25,
-            y: 0.20
+            grounded: true
           });
         });
 
@@ -649,7 +532,7 @@ export class SceneManager {
           placements.set(unit.id, {
             x: 0.0,
             z: hasOtherFloorPerc ? (-1.35 - idx * 0.35) : (-0.45 - idx * 0.35),
-            y: 0.20
+            grounded: true
           });
         });
         timbalesUnits.forEach((unit, idx) => {
@@ -657,7 +540,7 @@ export class SceneManager {
           placements.set(unit.id, {
             x: baseX - idx * 0.35,
             z: -0.20 - idx * 0.25,
-            y: 0.20
+            grounded: true
           });
         });
 
@@ -666,7 +549,7 @@ export class SceneManager {
           placements.set(unit.id, {
             x: baseX + idx * 0.35,
             z: -0.20 - idx * 0.25,
-            y: 0.20
+            grounded: true
           });
         });
 
@@ -782,12 +665,14 @@ export class SceneManager {
         frontEdge
       });
       const secondaryOptions = primaryIsAcoustic ? electricCascadeOptions : acousticCascadeOptions;
+      // Keep the cascade within each family, with the acoustic and electric
+      // stands beside each other so the lead guitar cannot hide the other.
       const secondaryLayout = this._placeInstrumentCascade(orderedSecondaryGuitars, placements, {
         ...secondaryOptions,
         baseY: secondaryOptions.baseY + 0.23,
         align,
-        edgeX,
-        frontEdge: orderedPrimaryGuitars.length ? primaryLayout.backEdge - 0.2 : frontEdge
+        edgeX: edgeX + (align === 'right' ? -1 : 1) * (primaryLayout.width + 0.25),
+        frontEdge
       });
 
       const banjoLayout = this._placeInstrumentCascade(banjos, placements, {
@@ -800,7 +685,7 @@ export class SceneManager {
         frontEdge: (orderedPrimaryGuitars.length || orderedSecondaryGuitars.length) ? Math.min(primaryLayout.backEdge, secondaryLayout.backEdge) - 0.2 : frontEdge
       });
 
-      const effectiveBackEdge = banjos.length ? banjoLayout.backEdge : (orderedSecondaryGuitars.length ? secondaryLayout.backEdge : primaryLayout.backEdge);
+      const effectiveBackEdge = banjos.length ? banjoLayout.backEdge : Math.min(primaryLayout.backEdge, secondaryLayout.backEdge);
 
       return {
         backEdge: effectiveBackEdge,
@@ -876,7 +761,7 @@ export class SceneManager {
         this.stage.setRiserVisible(true);
       }
       // The drum kit is the anchor: centered on the tarima safely inside its boundaries
-      placements.set(drumUnit.id, { x: 0, z: -0.15, y: 0.20 });
+      placements.set(drumUnit.id, { x: 0, z: -0.15, grounded: true });
       placePercussion(true);
       const leftEdge = -(drumUnit.width / 2 + 0.55);
       const rightEdge = drumUnit.width / 2 + 0.55;
@@ -1006,28 +891,15 @@ export class SceneManager {
       });
     }
 
-    if (!centerStage) this._resolveInstrumentCollisions(units, placements);
-    // Reserve opposite wings for the first two shells. Place any additional
-    // backdrops upstage, with enough space for a pipe case beside the choir.
+    // Give the shells their preferred wings and centre the remaining
+    // backdrops in the rear row. The final pass fits them to the actual deck.
     if (!centerStage || (soloRow && featured.length)) {
       const rear = featured.slice(2);
-      // Test the gaps in the rear row, including instruments already placed
-      // behind the riser, before committing to a position for each backdrop.
+      const span = rear.reduce((sum,u) => sum+u.width+0.32,0);
+      let edge = -span/2;
       for (const unit of rear) {
-        const z = -4.32;
-        const intervals = [];
-        for (const other of units) {
-          const p = placements.get(other.id);
-          if (!p || Math.abs(p.z - z) > (unit.depth + other.depth) / 2 + 0.2) continue;
-          const gap = (unit.width + other.width) / 2 + 0.22;
-          intervals.push([p.x - gap, p.x + gap]);
-        }
-        const limit = 9.35 - unit.width / 2;
-        const candidates = [0, -limit, limit, ...intervals.flat()].filter(x => Math.abs(x) <= limit);
-        const cost = x => intervals.reduce((sum, [a, b]) =>
-          sum + Math.max(0, Math.min(x - a, b - x)), Math.abs(x) * 0.01);
-        const x = candidates.reduce((best, v) => cost(v) < cost(best) ? v : best);
-        placements.set(unit.id, { x, y: 0, z });
+        placements.set(unit.id, { x:edge+unit.width/2+0.16, y:0, z:-4.32 });
+        edge += unit.width+0.32;
       }
       let left = -2.4, right = 2.4;
       for (const unit of units) {
@@ -1039,7 +911,8 @@ export class SceneManager {
       featured.slice(0, 2).forEach((unit, index) => {
         const offset = unit.width / 2 + 0.38;
         const wingLeft = featured.length > 1 ? index === 0 : -left <= right;
-        const x = wingLeft ? left - offset : right + offset;
+        const edge = featured.length > 1 ? Math.max(-left, right) : Math.min(-left, right);
+        const x = (wingLeft ? -1 : 1) * (edge + offset);
         const z = unit === organ ? -1.15 : unit.family === 'choir' ? -0.32 : 0.23;
         placements.set(unit.id, { x, y: 0, z });
       });
@@ -1049,175 +922,77 @@ export class SceneManager {
       const side = Math.sign(placements.get(unit.id).x);
       this.allInstruments[unit.family].group.rotation.y = -side * 0.235;
     }
-    this._constrainPlacementsToStage(units, placements);
-
+    // Measure each assigned model once, including its final yaw. Bounds are
+    // offsets from the stage anchor, which need not be the mesh centre.
+    const riser = centerStage ? null : this.stage.riserBounds;
+    const measured = new Map();
+    const entries = [];
+    for (const unit of units) {
+      const placement = placements.get(unit.id);
+      if (!placement) continue;
+      const { x,z } = placement;
+      const primary = this.allInstruments[unit.keys[0]];
+      const bounds = new THREE.Box3();
+      for (const key of unit.keys) {
+        const instrument = this.allInstruments[key];
+        const group = instrument.group;
+        if (unit.keys.length > 1) group.rotation.y = primary.group.rotation.y;
+        group.updateWorldMatrix(true,true);
+        const box = new THREE.Box3().setFromObject(group);
+        instrument.expandLayoutBounds?.(box);
+        box.translate(group.position.clone().negate());
+        measured.set(key,box);
+        bounds.union(box);
+      }
+      // Allow for moving bows, mallets and bellows beyond the resting mesh.
+      // Solo row pitches already include the gap between adjacent players.
+      if (BOWED_SOLOS.includes(unit.family) || SOLO_VIEWS[unit.family]) {
+        const gap = soloRow ? INSTRUMENT_GAP : 0;
+        const halfWidth = (unit.width - gap) / 2;
+        const halfDepth = (unit.depth - gap) / 2;
+        bounds.min.x = Math.min(bounds.min.x, -halfWidth);
+        bounds.max.x = Math.max(bounds.max.x, halfWidth);
+        bounds.min.z = Math.min(bounds.min.z, -halfDepth);
+        bounds.max.z = Math.max(bounds.max.z, halfDepth);
+      }
+      const backdrop = featured.includes(unit);
+      const percussion = unit === drumUnit || percussionFamilies.includes(unit.family);
+      const onRiser = riser && !backdrop && x >= riser.minX && x <= riser.maxX &&
+        z >= riser.minZ && z <= riser.maxZ;
+      entries.push({ id:unit.id, x,z, backdrop, onRiser,
+        bounds: { minX:bounds.min.x, maxX:bounds.max.x, minZ:bounds.min.z, maxZ:bounds.max.z },
+        rank: unit === drumUnit ? 0 : backdrop ? 1 : onRiser && percussion ? 2 : 3 });
+    }
+    const targets = fitStageLayout(entries,riser);
     const cameraTargets = new Map();
     const layoutBounds = new THREE.Box3();
 
-    // 1. Pass 1: Compute candidate target positions and identify which instruments sit on the drum riser platform.
-    // Constrain instruments on the tarima strictly within its original fixed bounds ("que no salgan").
-    const riserPercussion = ['drums', 'timbales', 'congas', 'cabasa', 'tambourine', 'jingleBells', 'maracas', 'guiro', 'whistle', 'triangle', 'clap'];
-    const riserMargin = 0.12; // Safety margin from the deck edges so feet/stands sit solidly inside
-    const riserMinX = -2.40;
-    const riserMaxX = 2.40;
-    const riserMinZ = -2.35;
-    const riserMaxZ = 1.45;
-    const riserInstruments = new Set();
-    const computedTargets = new Map();
-
-    units.forEach((unit) => {
+    // Floor height, cameras and lights all use the same final transforms.
+    // No later per-instrument clamping can push neighbours back together.
+    units.forEach(unit => {
+      const target = targets.get(unit.id);
+      if (!target) return;
       const placement = placements.get(unit.id);
-      if (!placement) return;
-
-      const isKeyboardStack = (unit.family === 'piano' || unit.family === 'synth') && unit.keys.length > 1;
-      const primaryKey = unit.keys[0];
-
-      unit.keys.forEach((key) => {
+      const elevation = target.onRiser ? this.stage.riserHeight : 0;
+      const home = this.instrumentHomeTransforms.get(unit.keys[0]);
+      const y = placement.grounded ? elevation : placement.y ?? (home.y + elevation);
+      const targetPosition = new THREE.Vector3(target.x,y,target.z);
+      const slide = animate && !soloRow && !featured.includes(unit) &&
+        clearPath(unit.id,targets,this.allInstruments[unit.keys[0]].group.position);
+      unit.keys.forEach(key => {
         const instrument = this.allInstruments[key];
-        const home = this.instrumentHomeTransforms.get(key);
-        const family = this._getInstrumentFamily(key);
-        const isRiserPercussion = riserPercussion.includes(family);
-        const onRiserByCoords = !centerStage && placement.z >= riserMinZ && placement.z <= 1.35 && placement.x >= -2.30 && placement.x <= 2.30;
-        const isRiserInstrument = isRiserPercussion || onRiserByCoords;
-        const riserElevation = onRiserByCoords ? 0.20 : this.getStageFloorElevation(placement.x, placement.z);
-        const baseY = placement.y !== undefined
-          ? placement.y
-          : (home.y + riserElevation);
-        const targetPos = new THREE.Vector3(placement.x, baseY, placement.z);
-
-        if (isRiserInstrument) {
-          riserInstruments.add(key);
-
-          // For keyboard stacks, use the primary instrument (with stand) to compute the safe bounds
-          const measureInst = isKeyboardStack ? this.allInstruments[primaryKey] : instrument;
-          measureInst.group.updateWorldMatrix(true, true);
-          const box = new THREE.Box3().setFromObject(measureInst.group);
-          const size = box.getSize(new THREE.Vector3());
-          const halfWidth = Math.max(0.20, size.x * 0.5);
-          const halfDepth = Math.max(0.20, size.z * 0.5);
-
-          const minSafeX = riserMinX + riserMargin + halfWidth;
-          const maxSafeX = riserMaxX - riserMargin - halfWidth;
-          const minSafeZ = riserMinZ + riserMargin + halfDepth;
-          const maxSafeZ = riserMaxZ - riserMargin - halfDepth;
-
-          if (minSafeX <= maxSafeX) {
-            targetPos.x = THREE.MathUtils.clamp(targetPos.x, minSafeX, maxSafeX);
-          }
-          if (minSafeZ <= maxSafeZ) {
-            targetPos.z = THREE.MathUtils.clamp(targetPos.z, minSafeZ, maxSafeZ);
-          }
-        }
-
-        computedTargets.set(key, targetPos);
-      });
-    });
-
-    // Tarima maintains its original fixed dimensions (never grows)
-    if (this.stage && typeof this.stage.updateRiserBounds === 'function') {
-      this.stage.updateRiserBounds(riserMinX, riserMaxX, riserMinZ, riserMaxZ);
-    }
-
-    // 2. Pass 2: Finalize positions, prevent floor instruments from intersecting the riser,
-    // and update cameras and animations.
-    units.forEach((unit) => {
-      const placement = placements.get(unit.id);
-      if (!placement) return;
-
-      const isKeyboardStack = (unit.family === 'piano' || unit.family === 'synth') && unit.keys.length > 1;
-      const primaryKey = unit.keys[0];
-      const primaryInstrument = this.allInstruments[primaryKey];
-
-      // For keyboard stacks sharing a stand, compute the floor clearance ONCE based on the primary stand
-      let stackTargetPosition = null;
-      if (isKeyboardStack && primaryInstrument) {
-        stackTargetPosition = computedTargets.get(primaryKey)?.clone() || new THREE.Vector3(placement.x, 0, placement.z);
-        if (!riserInstruments.has(primaryKey) && !centerStage) {
-          primaryInstrument.group.updateWorldMatrix(true, true);
-          const box = new THREE.Box3().setFromObject(primaryInstrument.group);
-          const size = box.getSize(new THREE.Vector3());
-          const halfWidth = Math.max(0.20, size.x * 0.5);
-          const halfDepth = Math.max(0.20, size.z * 0.5);
-
-          if (stackTargetPosition.z > riserMaxZ) {
-            stackTargetPosition.z = Math.max(stackTargetPosition.z, riserMaxZ + halfDepth + 0.12);
-          } else if (stackTargetPosition.z < riserMinZ) {
-            stackTargetPosition.z = Math.min(stackTargetPosition.z, riserMinZ - halfDepth - 0.12);
-          } else {
-            if (stackTargetPosition.x < 0) {
-              stackTargetPosition.x = Math.min(stackTargetPosition.x, riserMinX - halfWidth - 0.20);
-            } else {
-              stackTargetPosition.x = Math.max(stackTargetPosition.x, riserMaxX + halfWidth + 0.20);
-            }
-          }
-        }
-      }
-
-      unit.keys.forEach((key) => {
-        const instrument = this.allInstruments[key];
-        const targetPosition = isKeyboardStack
-          ? stackTargetPosition.clone()
-          : (computedTargets.get(key) || new THREE.Vector3(placement.x, 0, placement.z));
-
-        // For instruments on the floor, ensure they maintain clean clearance without being thrown sideways
-        if (!isKeyboardStack && !riserInstruments.has(key)) {
-          if (!centerStage) {
-            instrument.group.updateWorldMatrix(true, true);
-            const box = new THREE.Box3().setFromObject(instrument.group);
-            const size = box.getSize(new THREE.Vector3());
-            const halfWidth = Math.max(0.20, size.x * 0.5);
-            const halfDepth = Math.max(0.20, size.z * 0.5);
-
-            // If the instrument is in front of the tarima (front area of the stage):
-            // Maintain clean forward clearance in Z so rear feet don't clip the front edge of the tarima (Z = 1.45).
-            // Do NOT push it sideways to X = +/- 3.5! Keep it covering the central stage area!
-            if (targetPosition.z > riserMaxZ) {
-              targetPosition.z = Math.max(targetPosition.z, riserMaxZ + halfDepth + 0.12);
-            } else if (targetPosition.z < riserMinZ) {
-              // If the instrument is behind the tarima:
-              // Maintain clean rear clearance behind the rear edge of the tarima without displacing laterally.
-              targetPosition.z = Math.min(targetPosition.z, riserMinZ - halfDepth - 0.12);
-            } else {
-              // If the instrument is beside the tarima:
-              // Maintain clean lateral clearance outside the side edges of the tarima.
-              if (targetPosition.x < 0) {
-                targetPosition.x = Math.min(targetPosition.x, riserMinX - halfWidth - 0.20);
-              } else {
-                targetPosition.x = Math.max(targetPosition.x, riserMaxX + halfWidth + 0.20);
-              }
-            }
-          }
-        }
-
-        // For keyboard stacks, synchronize rotation with primary instrument
-        if (isKeyboardStack && primaryInstrument) {
-          instrument.group.rotation.y = primaryInstrument.group.rotation.y;
-        }
-
-        const currentFloorElevation = riserInstruments.has(key)
-          ? 0.20
-          : this.getStageFloorElevation(targetPosition.x, targetPosition.z);
-        if (typeof instrument.setFloorElevation === 'function') {
-          instrument.setFloorElevation(currentFloorElevation);
-        }
-
-        instrument.group.updateWorldMatrix(true, true);
-        const box = new THREE.Box3().setFromObject(instrument.group);
-        instrument.expandLayoutBounds?.(box);
+        const box = measured.get(key).translate(targetPosition);
         const size = box.getSize(new THREE.Vector3());
-        const centerOffset = box.getCenter(new THREE.Vector3()).sub(instrument.group.position);
-        const finalCenter = targetPosition.clone().add(centerOffset);
+        const finalCenter = box.getCenter(new THREE.Vector3());
         cameraTargets.set(key, finalCenter);
-        layoutBounds.expandByPoint(finalCenter.clone().sub(size.clone().multiplyScalar(0.5)));
-        layoutBounds.expandByPoint(finalCenter.clone().add(size.clone().multiplyScalar(0.5)));
+        layoutBounds.union(box);
 
         if (this.cameraController) {
           this.cameraController.updateInstrumentPreset(key, finalCenter, size, instrument.group, targetPosition);
         }
 
         gsap.killTweensOf(instrument.group.position);
-        // Never slide a full ensemble or a pipe case through the band.
-        if (animate && !soloRow && !featured.includes(unit)) {
+        if (slide) {
           gsap.to(instrument.group.position, {
             x: targetPosition.x,
             y: targetPosition.y,

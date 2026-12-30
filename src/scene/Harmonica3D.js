@@ -101,6 +101,8 @@ export class Harmonica3D {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.position.y = 1.31;
+    // Scale the covers, reeds, airflow and playing motion around the same anchor.
+    this.group.scale.setScalar(0.6);
     this.root = new THREE.Group();
     this.group.add(this.root);
     scene.add(this.group);
