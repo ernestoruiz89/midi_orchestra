@@ -18,6 +18,7 @@ export class UIManager {
     this.sceneManager = sceneManager;
 
     this.isSeeking = false;
+    this.stageOnly = false;
     this.isMutedMaster = false;
     this.previousMasterVolume = soundEngine.masterVolume;
     this.showAllInstruments = localStorage.getItem('midi_orchestra_instrument_visibility') === 'all';
@@ -27,6 +28,7 @@ export class UIManager {
     this._createSoloControls();
     this._cacheDOM();
     this._bindPlaybackControls();
+    this._bindFullscreen();
     this._bindSongTitleShare();
     this._bindCameraToolbar();
     this._bindVirtualBandStrip();
@@ -79,6 +81,7 @@ export class UIManager {
       btnPlay: document.getElementById('btn-play'),
       btnStop: document.getElementById('btn-stop'),
       btnLoop: document.getElementById('btn-loop'),
+      btnFullscreen: document.getElementById('btn-fullscreen'),
       iconPlay: document.getElementById('icon-play'),
       iconPause: document.getElementById('icon-pause'),
       seekSlider: document.getElementById('seek-slider'),
@@ -166,6 +169,65 @@ export class UIManager {
       toast: document.getElementById('toast'),
       toastMessage: document.getElementById('toast-message')
     };
+  }
+
+  _bindFullscreen() {
+    const button = this.dom.btnFullscreen;
+    const stage = this.sceneManager.container;
+    const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    const nativeStage = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+    let cursorTimer, lastTap;
+    const showCursor = () => {
+      clearTimeout(cursorTimer);
+      stage.style.cursor = '';
+      if (this.stageOnly) cursorTimer = setTimeout(() => { stage.style.cursor = 'none'; }, 1800);
+    };
+    const setStageOnly = active => {
+      if (this.stageOnly === active) return;
+      this.stageOnly = active;
+      lastTap = null;
+      document.body.classList.toggle('stage-only', active);
+      if (active) stage.addEventListener('pointermove', showCursor);
+      else stage.removeEventListener('pointermove', showCursor);
+      showCursor();
+      if (!active) button.focus({ preventScroll: true });
+    };
+
+    // The browser can leave full screen independently via Esc or Back.
+    const sync = () => setStageOnly(nativeStage());
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    button.addEventListener('click', async () => {
+      if (this.stageOnly) {
+        if (nativeStage()) {
+          try { await exit.call(document); } catch { sync(); }
+        } else {
+          setStageOnly(false);
+        }
+        return;
+      }
+      // Some mobile browsers and embedded players only allow an in-page view.
+      if (!request || !exit) {
+        setStageOnly(true);
+        return;
+      }
+      try {
+        await request.call(stage, { navigationUI: 'hide' });
+      } catch {
+        setStageOnly(true);
+      }
+    });
+
+    // Touch browsers may send two individual clicks without a dblclick.
+    stage.addEventListener('click', event => {
+      if (!this.stageOnly) return;
+      const { timeStamp, clientX, clientY } = event;
+      const doubleTap = lastTap && timeStamp - lastTap.timeStamp < 400 &&
+        Math.hypot(clientX - lastTap.clientX, clientY - lastTap.clientY) < 32;
+      if (event.detail === 2 || doubleTap) button.click();
+      else if (event.pointerType !== 'mouse') lastTap = { timeStamp, clientX, clientY };
+    });
   }
 
   _bindQualitySettings() {
@@ -1203,10 +1265,19 @@ export class UIManager {
         case 'KeyV':
           this.dom.btnInstrumentVisibility?.click();
           break;
+        case 'KeyF':
+          if (document.querySelector('dialog[open], .modal-overlay:not(.hidden)')) return;
+          e.preventDefault();
+          this.dom.btnFullscreen.click();
+          break;
         case 'KeyH':
-          this.dom.modalHelp.classList.toggle('hidden');
+          if (!this.stageOnly) this.dom.modalHelp.classList.toggle('hidden');
           break;
         case 'Escape':
+          if (this.stageOnly) {
+            this.dom.btnFullscreen.click();
+            return;
+          }
           this.dom.modalSongs.classList.add('hidden');
           this.dom.modalTracks.classList.add('hidden');
           this.dom.modalHelp.classList.add('hidden');

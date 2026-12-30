@@ -217,6 +217,7 @@ export const translations = {
       stopTitle: 'Stop (Reset to 0:00)',
       playTitle: 'Play / Pause (Space)',
       loopTitle: 'Loop Song Playback',
+      fullscreenTitle: 'Full screen (F). Press Esc or double-tap the stage to exit.',
       muteTitle: 'Mute Master Volume',
       loadedBadge: 'Loaded:'
     },
@@ -279,8 +280,9 @@ export const translations = {
       cDesc: 'Toggle Auto Director',
       oDesc: 'Toggle cinematic orbit',
       vDesc: 'Switch between dynamic visibility and showing all instruments',
+      fDesc: 'Toggle full screen. Double-click or double-tap the stage to exit.',
       hDesc: 'Open or close this guide',
-      escDesc: 'Close open panels and dialogs'
+      escDesc: 'Exit full screen or close open panels and dialogs'
     },
     toasts: {
       welcome: '✨ Welcome to MIDI Orchestra. Press Play or drop a MIDI file!',
@@ -595,6 +597,7 @@ export const translations = {
       stopTitle: 'Detener (Reiniciar a 0:00)',
       playTitle: 'Reproducir / Pausar (Espacio)',
       loopTitle: 'Repetir Canción en Bucle',
+      fullscreenTitle: 'Pantalla completa (F). Pulsa Esc o toca dos veces el escenario para salir.',
       muteTitle: 'Silenciar Master',
       loadedBadge: 'Cargada:'
     },
@@ -657,8 +660,9 @@ export const translations = {
       cDesc: 'Activar o desactivar el Director automático',
       oDesc: 'Activar o desactivar el giro cinematográfico',
       vDesc: 'Alternar entre visibilidad dinámica y mostrar todos los instrumentos',
+      fDesc: 'Alternar pantalla completa. Para salir, haz doble clic o toca dos veces el escenario.',
       hDesc: 'Abrir o cerrar esta guía',
-      escDesc: 'Cerrar paneles y ventanas abiertas'
+      escDesc: 'Salir de pantalla completa o cerrar paneles y ventanas'
     },
     toasts: {
       welcome: '✨ Bienvenido a MIDI Orchestra. ¡Presiona Reproducir o suelta un archivo MIDI!',

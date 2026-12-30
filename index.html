@@ -320,6 +320,13 @@
       </button>
       <input type="range" id="master-volume" min="0" max="1" step="0.01" value="1" />
     </div>
+
+    <button id="btn-fullscreen" type="button" class="control-btn" aria-controls="canvas-container" aria-keyshortcuts="F"
+      title="Full screen (F). Press Esc or double-tap the stage to exit." data-i18n-title="playback.fullscreenTitle">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>
+      </svg>
+    </button>
   </div>
 
   <!-- Demo Song Selector Modal -->
@@ -1364,6 +1371,7 @@
             <li><kbd>C</kbd> : <span data-i18n="helpModal.cDesc">Toggle Auto Director</span></li>
             <li><kbd>O</kbd> : <span data-i18n="helpModal.oDesc">Toggle cinematic orbit</span></li>
             <li><kbd>V</kbd> : <span data-i18n="helpModal.vDesc">Toggle dynamic/all instrument visibility</span></li>
+            <li><kbd>F</kbd> <span data-i18n="helpModal.fDesc">Toggle full screen. Double-click or double-tap the stage to exit.</span></li>
             <li><kbd>H</kbd> : <span data-i18n="helpModal.hDesc">Open or close this guide</span></li>
             <li><kbd>Esc</kbd> : <span data-i18n="helpModal.escDesc">Close open panels</span></li>
           </ul>

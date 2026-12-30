@@ -51,6 +51,11 @@ body {
   height: 100%;
 }
 
+/* Keep panels, lyrics and notifications in their original state for exit. */
+body.stage-only > :not(#canvas-container) {
+  display: none !important;
+}
+
 /* Glassmorphism Panel Utility */
 .glass-panel {
   background: var(--panel-bg);
@@ -1023,6 +1028,15 @@ body:has(#karaoke-bar:not(.hidden)) .project-links {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+#btn-fullscreen {
+  grid-area: fullscreen;
+  flex-shrink: 0;
+}
+
+.timeline-container, .seekbar-wrapper, #seek-slider {
+  min-width: 0;
 }
 
 .control-btn {
@@ -2071,10 +2085,10 @@ kbd {
     min-height: 92px;
     padding: 9px 12px;
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     grid-template-areas:
-      "timeline timeline"
-      "controls volume";
+      "timeline timeline timeline"
+      "controls volume fullscreen";
     gap: 7px 10px;
   }
   .playback-controls {
@@ -2103,7 +2117,7 @@ kbd {
     font-size: 0.72rem;
   }
   #master-volume {
-    width: 58px;
+    width: clamp(32px, 100vw - 280px, 58px);
   }
   .toast {
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 104px);
